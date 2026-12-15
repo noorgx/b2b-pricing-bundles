@@ -3,7 +3,7 @@
 import type { PrismaClient, SyncJob } from "@prisma/client";
 import { toBundleConfiguration } from "../../domain/bundle";
 import { toFunctionConfiguration } from "../../domain/pricing-rule";
-import { PermanentAdminError, RetryableAdminError, type AdminGateway } from "../admin/gateway";
+import { PermanentAdminError, RetryableAdminError, ThrottledAdminError, type AdminGateway } from "../admin/gateway";
 import { log } from "../observability/log.server";
 import { metrics } from "../observability/metrics.server";
 import { toRuleInput } from "../rules.server";
@@ -130,7 +130,18 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
     await bundlesService(db).markBroken(job.shopDomain, missing);
   }
 
-  async function run(job: SyncJob) {
+  type Outcome = { kind: "done" | "retry" | "dead" } | { kind: "throttled"; until: Date };
+
+  /** Back to PENDING without using an attempt: rate limiting is not a failure. */
+  async function release(ids: string[], until: Date) {
+    if (!ids.length) return;
+    await db.syncJob.updateMany({
+      where: { id: { in: ids } },
+      data: { status: "PENDING", lockedUntil: null, attempts: { decrement: 1 }, runAfter: until, lastError: "Waiting for the Shopify rate limit" },
+    });
+  }
+
+  async function run(job: SyncJob): Promise<Outcome> {
     const started = performance.now();
     try {
       const gateway = await gatewayFor(job.shopDomain);
@@ -146,7 +157,16 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
       });
       metrics.jobs.inc({ kind: job.kind, outcome: "done" });
       log.info("job.done", { jobId: job.id, kind: job.kind, shop: job.shopDomain, attempts: job.attempts });
+      return { kind: "done" };
     } catch (err) {
+      if (err instanceof ThrottledAdminError) {
+        // Small jitter so the waiting jobs do not all hit the refilled bucket at the same instant
+        const until = new Date(Date.now() + (err.retryAfterMs ?? 1000) + Math.floor(Math.random() * 250));
+        await release([job.id], until);
+        metrics.jobs.inc({ kind: job.kind, outcome: "throttled" });
+        log.info("job.throttled", { jobId: job.id, kind: job.kind, shop: job.shopDomain, until: until.toISOString() });
+        return { kind: "throttled", until };
+      }
       const message = err instanceof Error ? err.message : String(err);
       // Only a rejection by Shopify is final; anything else (bugs included) retries with backoff until MAX_ATTEMPTS.
       const permanent = err instanceof PermanentAdminError;
@@ -169,6 +189,7 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
         error: message,
         retryInMs: dead ? undefined : delay,
       });
+      return { kind: dead ? "dead" : "retry" };
     } finally {
       metrics.jobSeconds.observe({ kind: job.kind }, (performance.now() - started) / 1000);
     }
@@ -193,7 +214,15 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
             data: { status: "DONE", finishedAt: new Date(), lockedUntil: null, lastError: `superseded by ${keep!.id}` },
           });
         }
-        for (const job of list) if (!superseded.includes(job)) await run(job);
+        const queue = list.filter((j) => !superseded.includes(j));
+        for (let i = 0; i < queue.length; i++) {
+          const outcome = await run(queue[i]);
+          if (outcome.kind === "throttled") {
+            // The shop's bucket is empty: the rest of its batch would only be throttled too.
+            await release(queue.slice(i + 1).map((j) => j.id), outcome.until);
+            break;
+          }
+        }
       }));
       return jobs.length;
     },

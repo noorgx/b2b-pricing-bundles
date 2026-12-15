@@ -32,6 +32,14 @@ export class RetryableAdminError extends Error {
   }
 }
 
+/** Shopify's rate limit: not a failure, wait for the bucket to refill. */
+export class ThrottledAdminError extends RetryableAdminError {
+  constructor(retryAfterMs: number) {
+    super("Waiting for the Shopify rate limit", retryAfterMs);
+    this.name = "ThrottledAdminError";
+  }
+}
+
 /** Shopify rejected the input. Retrying the same request will not help. */
 export class PermanentAdminError extends Error {
   constructor(
@@ -74,7 +82,7 @@ export type GraphqlFn = (query: string, options?: { variables?: Record<string, u
 interface GraphqlBody<T> {
   data?: T;
   errors?: { message: string; extensions?: { code?: string } }[] | string;
-  extensions?: { cost?: { throttleStatus?: { currentlyAvailable: number; restoreRate: number } } };
+  extensions?: { cost?: { requestedQueryCost?: number; throttleStatus?: { currentlyAvailable: number; restoreRate: number } } };
 }
 
 type UserErrors = { field?: string[] | null; message: string; code?: string | null }[];
@@ -89,7 +97,8 @@ export function createAdminGateway(graphql: GraphqlFn): AdminGateway {
     } catch (err) {
       throw classifyThrown(err);
     }
-    if (response.status === 429 || response.status >= 500) {
+    if (response.status === 429) throw new ThrottledAdminError(retryAfter(response) ?? 1000);
+    if (response.status >= 500) {
       throw new RetryableAdminError(`Admin API HTTP ${response.status}`, retryAfter(response));
     }
     if (response.status === 401 || response.status === 403) {
@@ -99,9 +108,13 @@ export function createAdminGateway(graphql: GraphqlFn): AdminGateway {
     if (body.errors) {
       const errors = typeof body.errors === "string" ? [{ message: body.errors }] : body.errors;
       if (errors.some((e) => "extensions" in e && e.extensions?.code === "THROTTLED")) {
-        const status = body.extensions?.cost?.throttleStatus;
-        const wait = status ? Math.ceil((10 / Math.max(status.restoreRate, 1)) * 1000) : 1000;
-        throw new RetryableAdminError("Admin API throttled", wait);
+        const cost = body.extensions?.cost as
+          | { requestedQueryCost?: number; throttleStatus?: { currentlyAvailable: number; restoreRate: number } }
+          | undefined;
+        const status = cost?.throttleStatus;
+        const missing = Math.max((cost?.requestedQueryCost ?? 10) - (status?.currentlyAvailable ?? 0), 1);
+        // Time for the bucket to hold this request again
+        throw new ThrottledAdminError(status ? Math.ceil((missing / Math.max(status.restoreRate, 0.001)) * 1000) : 1000);
       }
       throw new PermanentAdminError(errors.map((e) => e.message).join("; "));
     }

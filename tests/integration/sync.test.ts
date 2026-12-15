@@ -208,7 +208,8 @@ describe("outbox and worker reliability", () => {
     await worker.tick();
     const job = await db.syncJob.findFirstOrThrow();
     expect(job.status).toBe("PENDING");
-    expect(job.lastError).toMatch(/throttled/i);
+    expect(job.lastError).toMatch(/rate limit/i);
+    expect(job.attempts).toBe(0); // throttling does not use up attempts
     expect(job.runAfter.getTime()).toBeGreaterThan(Date.now());
     await sim("/_sim/bucket", { available: 1000, restoreRate: 50 });
     await drain();
@@ -242,6 +243,20 @@ describe("outbox and worker reliability", () => {
     await sim("/_sim/faults", { rate: 0 });
     const job = await db.syncJob.findFirstOrThrow();
     expect(job).toMatchObject({ status: "DEAD", attempts: MAX_ATTEMPTS });
+  });
+
+  it("a throttled shop puts the rest of its batch back without spending attempts", async () => {
+    for (let i = 0; i < 5; i++) {
+      await rules.save(SHOP, "test", { ...wholesale, title: `Rule ${i}`, status: "ACTIVE" });
+    }
+    await sim("/_sim/bucket", { available: 0, restoreRate: 0.001 });
+    expect(await worker.tick(10)).toBe(5);
+    const jobs = await db.syncJob.findMany();
+    expect(jobs.every((j) => j.status === "PENDING" && j.attempts === 0)).toBe(true);
+    expect((await simState()).requests).toBe(1); // only the first job reached Shopify
+    await sim("/_sim/bucket", { available: 1000, restoreRate: 50 });
+    await drain();
+    expect(await db.syncJob.count({ where: { status: "DONE" } })).toBe(5);
   });
 
   it("parallel workers never run the same job twice", async () => {
