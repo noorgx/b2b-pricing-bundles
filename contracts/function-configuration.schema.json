@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/noorgx/b2b-pricing-bundles/contracts/function-configuration.schema.json",
+  "title": "Tier discount configuration",
+  "description": "Stored by the app in the automatic discount's $app:function-configuration metafield. Read by extensions/tier-discount; also supplies the input query variables customerTags and collectionIds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "eligibility", "tiers"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "eligibility": { "enum": ["B2B_ONLY", "TAGGED_CUSTOMERS", "EVERYONE"] },
+    "productIds": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/gid" } },
+    "collectionIds": { "type": "array", "maxItems": 25, "items": { "$ref": "#/$defs/gid" } },
+    "customerTags": { "type": "array", "maxItems": 25, "items": { "type": "string", "minLength": 1, "maxLength": 40 } },
+    "tiers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["minQuantity", "percentOff"],
+        "properties": {
+          "minQuantity": { "type": "integer", "minimum": 1, "maximum": 100000 },
+          "percentOff": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "gid": { "type": "string", "pattern": "^gid://shopify/(Product|Collection)/[0-9]+$" }
+  }
+}

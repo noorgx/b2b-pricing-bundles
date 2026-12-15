@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/noorgx/b2b-pricing-bundles/contracts/bundle-configuration.schema.json",
+  "title": "Bundle configuration",
+  "description": "Stored by the app in the cart transform's $app:function-configuration metafield. Read by extensions/bundle-transform. Kept well under the 128 kB function input limit by capping bundles.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["bundles"],
+  "properties": {
+    "bundles": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["parentVariantId", "title", "percentOff", "components"],
+        "properties": {
+          "parentVariantId": { "$ref": "#/$defs/variantGid" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "percentOff": { "type": "number", "minimum": 0, "maximum": 100 },
+          "components": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["variantId", "quantity"],
+              "properties": {
+                "variantId": { "$ref": "#/$defs/variantGid" },
+                "quantity": { "type": "integer", "minimum": 1, "maximum": 2000 }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "variantGid": { "type": "string", "pattern": "^gid://shopify/ProductVariant/[0-9]+$" }
+  }
+}
