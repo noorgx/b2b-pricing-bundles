@@ -15,12 +15,15 @@ export function ResourceSearch({ kind, label, selectedIds, onPick }: Props) {
   const [query, setQuery] = useState("");
 
   useEffect(() => {
+    if (!query.trim()) return; // results only after the merchant types
     const t = setTimeout(() => fetcher.load(`/app/api/search?kind=${kind}&q=${encodeURIComponent(query)}`), 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, kind]);
 
-  const items = (fetcher.data?.items ?? []).filter((i) => !selectedIds.includes(i.id)).slice(0, 6);
+  const items = query.trim()
+    ? (fetcher.data?.items ?? []).filter((i) => !selectedIds.includes(i.id)).slice(0, 6)
+    : [];
 
   return (
     <s-stack gap="small-200">

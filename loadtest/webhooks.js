@@ -1,3 +1,4 @@
+/* global __ENV */ // k6 runtime global
 // Webhook ingest under load: HMAC-signed products/delete deliveries, about a third of
 // them repeats of an earlier event id (Shopify delivers at least once).
 // Run: docker run --rm --network b2b-pricing_default -v "$PWD/loadtest:/s" grafana/k6 run /s/webhooks.js

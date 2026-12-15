@@ -24,6 +24,14 @@ export async function openAdmin(page: Page, path = "/app") {
       return response;
     };
   }, SIM);
+  // In the admin, App Bridge moves s-app-nav into the sidebar; outside it, hide the fallback links.
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = "s-app-nav { display: none !important; }";
+      document.head.appendChild(style);
+    });
+  });
   await page.goto(`${SIM}/_sim/admin/open?path=${encodeURIComponent(path)}`);
 }
 

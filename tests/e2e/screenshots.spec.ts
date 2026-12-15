@@ -32,8 +32,8 @@ test("seeded admin pages", async ({ page }) => {
     stdio: "pipe",
     shell: process.platform === "win32",
   });
-  // Let the worker push everything to Shopify
-  await expect.poll(async () => (await (await fetch(`${SIM}/_sim/state`)).json()).discounts.length, { timeout: 30_000 }).toBe(2);
+  // Let the worker push everything to Shopify (2 active + 1 paused rule; the draft stays local)
+  await expect.poll(async () => (await (await fetch(`${SIM}/_sim/state`)).json()).discounts.length, { timeout: 30_000 }).toBe(3);
   await page.waitForTimeout(1500);
 
   await openAdmin(page, "/app");

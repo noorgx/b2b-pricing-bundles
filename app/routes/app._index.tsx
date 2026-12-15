@@ -65,7 +65,7 @@ export default function Overview() {
         </s-banner>
       )}
 
-      <s-grid gridTemplateColumns="repeat(auto-fit, minmax(180px, 1fr))" gap="base">
+      <s-grid gridTemplateColumns="repeat(2, 1fr)" gap="base">
         <Stat label="Active pricing rules" value={`${d.activeRules} / ${d.limits.activeRules}`} detail={`${d.rules} rules in total`} />
         <Stat label="Active bundles" value={`${d.activeBundles} / ${d.limits.activeBundles}`} detail="Expanded and merged at checkout" />
         <Stat label="Waiting to sync" value={String(d.pending)} detail="Changes on their way to Shopify" />

@@ -88,7 +88,7 @@ export default function RuleEditor() {
   return (
     <s-page heading={data.id ? rule.title || "Pricing rule" : "New pricing rule"}>
       <s-link slot="breadcrumb-actions" href="/app/rules">
-        Pricing rules
+        Rules
       </s-link>
       {data.id && (
         <s-badge slot="accessory" tone={data.status === "ACTIVE" ? "success" : "neutral"}>
@@ -260,22 +260,16 @@ export default function RuleEditor() {
           <s-text>
             {previewPct > 0 ? `${pct(previewPct)} off each unit` : "No tier reached, list price applies"}
           </s-text>
-          <s-table variant="list">
-            <s-table-header-row>
-              <s-table-header>From</s-table-header>
-              <s-table-header>Discount</s-table-header>
-            </s-table-header-row>
-            <s-table-body>
-              {[...rule.tiers]
-                .sort((a, b) => a.minQuantity - b.minQuantity)
-                .map((t) => (
-                  <s-table-row key={`${t.minQuantity}-${t.percentOff}`}>
-                    <s-table-cell>{t.minQuantity}+ units</s-table-cell>
-                    <s-table-cell>{pct(t.percentOff)}</s-table-cell>
-                  </s-table-row>
-                ))}
-            </s-table-body>
-          </s-table>
+          <s-stack gap="small-200">
+            {[...rule.tiers]
+              .sort((a, b) => a.minQuantity - b.minQuantity)
+              .map((t) => (
+                <s-stack key={`${t.minQuantity}-${t.percentOff}`} direction="inline" justifyContent="space-between">
+                  <s-text>{t.minQuantity}+ units</s-text>
+                  <s-text>{pct(t.percentOff)} off</s-text>
+                </s-stack>
+              ))}
+          </s-stack>
         </s-stack>
       </s-section>
 
