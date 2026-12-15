@@ -11,7 +11,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requirePlan(request);
   const rules = await rulesService(prisma).list(shop);
   const pending = await prisma.syncJob.findMany({
-    where: { shopDomain: shop, kind: "RULE_SYNC", status: { in: ["PENDING", "RUNNING", "DEAD"] } },
+    where: {
+      shopDomain: shop,
+      kind: "RULE_SYNC",
+      status: { in: ["PENDING", "RUNNING", "DEAD"] },
+    },
     select: { aggregateId: true, status: true },
   });
   return {
@@ -20,9 +24,15 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       title: r.title,
       status: r.status,
       eligibility: r.eligibility,
-      targets: r.targets.length ? r.targets.map((t) => t.label).join(", ") : "All products",
-      tiers: r.tiers.map((t) => `${t.minQuantity}+ ${pct(Number(t.percentOff))}`).join(" / "),
-      sync: pending.find((p) => p.aggregateId === r.id)?.status ?? (r.shopifyDiscountId ? "DONE" : null),
+      targets: r.targets.length
+        ? r.targets.map((t) => t.label).join(", ")
+        : "All products",
+      tiers: r.tiers
+        .map((t) => `${t.minQuantity}+ ${pct(Number(t.percentOff))}`)
+        .join(" / "),
+      sync:
+        pending.find((p) => p.aggregateId === r.id)?.status ??
+        (r.shopifyDiscountId ? "DONE" : null),
     })),
   };
 };
@@ -39,7 +49,10 @@ export default function Rules() {
           <s-box padding="large-200">
             <s-stack gap="base" alignItems="center">
               <s-heading>Give wholesale buyers volume prices</s-heading>
-              <s-paragraph>Set quantity tiers once. Shopify applies them at checkout for B2B buyers or tagged customers.</s-paragraph>
+              <s-paragraph>
+                Set quantity tiers once. Shopify applies them at checkout for
+                B2B buyers or tagged customers.
+              </s-paragraph>
               <s-button variant="primary" href="/app/rules/new">
                 Create a rule
               </s-button>
@@ -61,7 +74,9 @@ export default function Rules() {
                   <s-table-cell>
                     <s-link href={`/app/rules/${r.id}`}>{r.title}</s-link>
                   </s-table-cell>
-                  <s-table-cell>{ELIGIBILITY_LABEL[r.eligibility]}</s-table-cell>
+                  <s-table-cell>
+                    {ELIGIBILITY_LABEL[r.eligibility]}
+                  </s-table-cell>
                   <s-table-cell>{r.targets}</s-table-cell>
                   <s-table-cell>{r.tiers}</s-table-cell>
                   <s-table-cell>
@@ -86,4 +101,5 @@ export default function Rules() {
   );
 }
 
-export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);
+export const headers: HeadersFunction = (headersArgs) =>
+  boundary.headers(headersArgs);

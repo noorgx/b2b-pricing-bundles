@@ -15,17 +15,27 @@ import { seed } from "./seed.mjs";
 const VERSION = process.env.API_VERSION ?? "2026-10";
 const SHOP = process.env.SHOP ?? "demo-b2b.myshopify.com";
 const ACCESS_TOKEN = process.env.SIM_ACCESS_TOKEN ?? "shpat_sim_local_only";
-const API_SECRET = process.env.SHOPIFY_API_SECRET ?? "sim_api_secret_local_only";
+const API_SECRET =
+  process.env.SHOPIFY_API_SECRET ?? "sim_api_secret_local_only";
 const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
 const HTTP_PORT = Number(process.env.PORT ?? 4400);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT ?? 0);
 const API_KEY = process.env.SHOPIFY_API_KEY ?? "sim_api_key_local_only";
-const SCOPES = process.env.SCOPES ?? "read_products,write_discounts,write_cart_transforms";
+const SCOPES =
+  process.env.SCOPES ?? "read_products,write_discounts,write_cart_transforms";
 const SHOP_HANDLE = SHOP.replace(".myshopify.com", "");
-const HOST_PARAM = Buffer.from(`admin.shopify.com/store/${SHOP_HANDLE}`).toString("base64").replace(/=+$/, "");
-const FUNCTION_HANDLES = { discount: ["tier-discount"], cartTransform: ["bundle-transform"] };
+const HOST_PARAM = Buffer.from(`admin.shopify.com/store/${SHOP_HANDLE}`)
+  .toString("base64")
+  .replace(/=+$/, "");
+const FUNCTION_HANDLES = {
+  discount: ["tier-discount"],
+  cartTransform: ["bundle-transform"],
+};
 
-const schemaPath = new URL(`../contracts/shopify/admin-${VERSION}.graphql`, import.meta.url);
+const schemaPath = new URL(
+  `../contracts/shopify/admin-${VERSION}.graphql`,
+  import.meta.url,
+);
 const schema = buildSchema(readFileSync(schemaPath, "utf8"));
 
 // ---------- state ----------
@@ -46,12 +56,16 @@ function reset() {
 reset();
 
 const now = () => new Date().toISOString();
-const gid = (type) => `gid://shopify/${type}/${Math.floor(Math.random() * 9e12) + 1e12}`;
+const gid = (type) =>
+  `gid://shopify/${type}/${Math.floor(Math.random() * 9e12) + 1e12}`;
 
 function connection(items, { first = 50, after } = {}) {
   const start = after ? Number(Buffer.from(after, "base64").toString()) + 1 : 0;
   const slice = items.slice(start, start + Math.min(first ?? 50, 250));
-  const edges = slice.map((node, i) => ({ node, cursor: Buffer.from(String(start + i)).toString("base64") }));
+  const edges = slice.map((node, i) => ({
+    node,
+    cursor: Buffer.from(String(start + i)).toString("base64"),
+  }));
   return {
     edges,
     nodes: slice,
@@ -67,7 +81,11 @@ function connection(items, { first = 50, after } = {}) {
 // Shopify search syntax subset: free text and title:..., wildcards ignored.
 function matches(title, query) {
   if (!query) return true;
-  const term = query.replace(/title:/gi, "").replace(/[*"']/g, "").trim().toLowerCase();
+  const term = query
+    .replace(/title:/gi, "")
+    .replace(/[*"']/g, "")
+    .trim()
+    .toLowerCase();
   return !term || title.toLowerCase().includes(term);
 }
 
@@ -83,7 +101,9 @@ const safeJson = (v) => {
 };
 
 function metafieldsOf(ownerId) {
-  return [...state.metafields.values()].filter((m) => m.ownerId === ownerId).map(metafieldObject);
+  return [...state.metafields.values()]
+    .filter((m) => m.ownerId === ownerId)
+    .map(metafieldObject);
 }
 
 function withMetafields(obj) {
@@ -112,7 +132,11 @@ function productObject(p) {
     __typename: "Product",
     ...p,
     featuredMedia: null,
-    variants: (args) => connection(state.variants.filter((v) => v.productId === p.id).map(variantObject), args),
+    variants: (args) =>
+      connection(
+        state.variants.filter((v) => v.productId === p.id).map(variantObject),
+        args,
+      ),
   });
 }
 
@@ -122,7 +146,12 @@ function collectionObject(c) {
     ...c,
     productsCount: { count: c.productIds.length, precision: "EXACT" },
     products: (args) =>
-      connection(c.productIds.map((id) => productObject(state.products.find((p) => p.id === id))), args),
+      connection(
+        c.productIds.map((id) =>
+          productObject(state.products.find((p) => p.id === id)),
+        ),
+        args,
+      ),
   };
 }
 
@@ -131,7 +160,11 @@ function discountObject(d) {
     __typename: "DiscountAutomaticApp",
     ...d,
     discountClass: d.discountClasses[0],
-    appDiscountType: { functionId: d.functionHandle, title: d.functionHandle, appKey: "sim" },
+    appDiscountType: {
+      functionId: d.functionHandle,
+      title: d.functionHandle,
+      appKey: "sim",
+    },
   };
 }
 
@@ -144,7 +177,8 @@ function subscriptionObject(s) {
       plan: {
         pricingDetails: {
           __typename: "AppRecurringPricing",
-          interval: li.plan.appRecurringPricingDetails.interval ?? "EVERY_30_DAYS",
+          interval:
+            li.plan.appRecurringPricingDetails.interval ?? "EVERY_30_DAYS",
           price: li.plan.appRecurringPricingDetails.price,
           discount: null,
           planHandle: null,
@@ -159,15 +193,36 @@ const userError = (field, message, code) => ({ field, message, code });
 // ---------- resolvers ----------
 function validateDiscountInput(input) {
   const errors = [];
-  if (input.functionHandle && !FUNCTION_HANDLES.discount.includes(input.functionHandle)) {
-    errors.push(userError(["automaticAppDiscount", "functionHandle"], "Function not found.", "INVALID"));
+  if (
+    input.functionHandle &&
+    !FUNCTION_HANDLES.discount.includes(input.functionHandle)
+  ) {
+    errors.push(
+      userError(
+        ["automaticAppDiscount", "functionHandle"],
+        "Function not found.",
+        "INVALID",
+      ),
+    );
   }
   if (input.title !== undefined && !input.title?.trim()) {
-    errors.push(userError(["automaticAppDiscount", "title"], "Title can't be blank", "BLANK"));
+    errors.push(
+      userError(
+        ["automaticAppDiscount", "title"],
+        "Title can't be blank",
+        "BLANK",
+      ),
+    );
   }
   for (const mf of input.metafields ?? []) {
     if (mf.type === "json" && typeof safeJson(mf.value) === "string") {
-      errors.push(userError(["automaticAppDiscount", "metafields"], "Value must be valid JSON", "INVALID"));
+      errors.push(
+        userError(
+          ["automaticAppDiscount", "metafields"],
+          "Value must be valid JSON",
+          "INVALID",
+        ),
+      );
     }
   }
   return errors;
@@ -200,10 +255,17 @@ const root = {
     myshopifyDomain: SHOP,
     currencyCode: "USD",
     email: "owner@example.test",
-    plan: { displayName: "Development", partnerDevelopment: true, shopifyPlus: false },
+    plan: {
+      displayName: "Development",
+      partnerDevelopment: true,
+      shopifyPlus: false,
+    },
   }),
   products: ({ first, after, query }) =>
-    connection(state.products.filter((p) => matches(p.title, query)).map(productObject), { first, after }),
+    connection(
+      state.products.filter((p) => matches(p.title, query)).map(productObject),
+      { first, after },
+    ),
   product: ({ id }) => {
     const p = state.products.find((x) => x.id === id);
     return p ? productObject(p) : null;
@@ -216,7 +278,12 @@ const root = {
       { first, after },
     ),
   collections: ({ first, after, query }) =>
-    connection(state.collections.filter((c) => matches(c.title, query)).map(collectionObject), { first, after }),
+    connection(
+      state.collections
+        .filter((c) => matches(c.title, query))
+        .map(collectionObject),
+      { first, after },
+    ),
   nodes: ({ ids }) =>
     ids.map((id) => {
       const p = state.products.find((x) => x.id === id);
@@ -228,25 +295,39 @@ const root = {
     }),
   cartTransforms: (args) =>
     connection(
-      state.cartTransforms.map((ct) => withMetafields({ __typename: "CartTransform", ...ct })),
+      state.cartTransforms.map((ct) =>
+        withMetafields({ __typename: "CartTransform", ...ct }),
+      ),
       args,
     ),
   automaticDiscountNode: ({ id }) => {
     const d = state.discounts.get(id);
     return d
-      ? withMetafields({ __typename: "DiscountAutomaticNode", id, automaticDiscount: discountObject(d) })
+      ? withMetafields({
+          __typename: "DiscountAutomaticNode",
+          id,
+          automaticDiscount: discountObject(d),
+        })
       : null;
   },
   currentAppInstallation: () => ({
     id: "gid://shopify/AppInstallation/1",
-    activeSubscriptions: state.subscriptions.filter((s) => s.status === "ACTIVE").map(subscriptionObject),
+    activeSubscriptions: state.subscriptions
+      .filter((s) => s.status === "ACTIVE")
+      .map(subscriptionObject),
     oneTimePurchases: (args) => connection([], args),
   }),
 
   discountAutomaticAppCreate: ({ automaticAppDiscount: input }) => {
     const userErrors = validateDiscountInput(input);
     if (!input.functionHandle) {
-      userErrors.push(userError(["automaticAppDiscount", "functionHandle"], "Function handle is required", "BLANK"));
+      userErrors.push(
+        userError(
+          ["automaticAppDiscount", "functionHandle"],
+          "Function handle is required",
+          "BLANK",
+        ),
+      );
     }
     if (userErrors.length) return { automaticAppDiscount: null, userErrors };
     const id = gid("DiscountAutomaticNode");
@@ -255,7 +336,12 @@ const root = {
       title: input.title,
       functionHandle: input.functionHandle,
       discountClasses: input.discountClasses ?? ["PRODUCT"],
-      combinesWith: { orderDiscounts: false, productDiscounts: false, shippingDiscounts: false, ...input.combinesWith },
+      combinesWith: {
+        orderDiscounts: false,
+        productDiscounts: false,
+        shippingDiscounts: false,
+        ...input.combinesWith,
+      },
       startsAt: input.startsAt ?? now(),
       endsAt: input.endsAt ?? null,
       status: "ACTIVE",
@@ -269,13 +355,19 @@ const root = {
   },
   discountAutomaticAppUpdate: ({ id, automaticAppDiscount: input }) => {
     const d = state.discounts.get(id);
-    if (!d) return { automaticAppDiscount: null, userErrors: [userError(["id"], "Discount does not exist", "INVALID")] };
+    if (!d)
+      return {
+        automaticAppDiscount: null,
+        userErrors: [userError(["id"], "Discount does not exist", "INVALID")],
+      };
     const userErrors = validateDiscountInput(input);
     if (userErrors.length) return { automaticAppDiscount: null, userErrors };
     Object.assign(d, {
       ...(input.title !== undefined && { title: input.title }),
       ...(input.discountClasses && { discountClasses: input.discountClasses }),
-      ...(input.combinesWith && { combinesWith: { ...d.combinesWith, ...input.combinesWith } }),
+      ...(input.combinesWith && {
+        combinesWith: { ...d.combinesWith, ...input.combinesWith },
+      }),
       updatedAt: now(),
     });
     for (const mf of input.metafields ?? []) writeMetafield(id, mf);
@@ -283,9 +375,13 @@ const root = {
   },
   discountAutomaticDelete: ({ id }) => {
     if (!state.discounts.delete(id)) {
-      return { deletedAutomaticDiscountId: null, userErrors: [userError(["id"], "Discount does not exist", "INVALID")] };
+      return {
+        deletedAutomaticDiscountId: null,
+        userErrors: [userError(["id"], "Discount does not exist", "INVALID")],
+      };
     }
-    for (const k of state.metafields.keys()) if (k.startsWith(`${id}|`)) state.metafields.delete(k);
+    for (const k of state.metafields.keys())
+      if (k.startsWith(`${id}|`)) state.metafields.delete(k);
     return { deletedAutomaticDiscountId: id, userErrors: [] };
   },
   discountAutomaticActivate: ({ id }) => setDiscountStatus(id, "ACTIVE"),
@@ -294,36 +390,95 @@ const root = {
   metafieldsSet: ({ metafields }) => {
     const userErrors = [];
     metafields.forEach((mf, i) => {
-      const owned = ["gid://shopify/AppInstallation/1", "gid://shopify/Shop/1"].includes(mf.ownerId) || state.discounts.has(mf.ownerId) || state.cartTransforms.some((c) => c.id === mf.ownerId) ||
-        state.products.some((p) => p.id === mf.ownerId) || state.variants.some((v) => v.id === mf.ownerId);
-      if (!owned) userErrors.push(userError(["metafields", String(i), "ownerId"], "Owner does not exist", "INVALID_VALUE"));
-      const existing = state.metafields.get(`${mf.ownerId}|${mf.namespace ?? "$app"}|${mf.key}`);
-      if (mf.compareDigest !== undefined && mf.compareDigest !== null && existing?.compareDigest !== mf.compareDigest) {
-        userErrors.push(userError(["metafields", String(i)], "The resource has been updated since it was loaded", "STALE_OBJECT"));
+      const owned =
+        ["gid://shopify/AppInstallation/1", "gid://shopify/Shop/1"].includes(
+          mf.ownerId,
+        ) ||
+        state.discounts.has(mf.ownerId) ||
+        state.cartTransforms.some((c) => c.id === mf.ownerId) ||
+        state.products.some((p) => p.id === mf.ownerId) ||
+        state.variants.some((v) => v.id === mf.ownerId);
+      if (!owned)
+        userErrors.push(
+          userError(
+            ["metafields", String(i), "ownerId"],
+            "Owner does not exist",
+            "INVALID_VALUE",
+          ),
+        );
+      const existing = state.metafields.get(
+        `${mf.ownerId}|${mf.namespace ?? "$app"}|${mf.key}`,
+      );
+      if (
+        mf.compareDigest !== undefined &&
+        mf.compareDigest !== null &&
+        existing?.compareDigest !== mf.compareDigest
+      ) {
+        userErrors.push(
+          userError(
+            ["metafields", String(i)],
+            "The resource has been updated since it was loaded",
+            "STALE_OBJECT",
+          ),
+        );
       }
       if (mf.type === "json" && typeof safeJson(mf.value) === "string") {
-        userErrors.push(userError(["metafields", String(i), "value"], "Value must be valid JSON", "INVALID_VALUE"));
+        userErrors.push(
+          userError(
+            ["metafields", String(i), "value"],
+            "Value must be valid JSON",
+            "INVALID_VALUE",
+          ),
+        );
       }
     });
     // All or nothing, like Shopify
     if (userErrors.length) return { metafields: null, userErrors };
-    return { metafields: metafields.map((mf) => metafieldObject(writeMetafield(mf.ownerId, mf))), userErrors: [] };
+    return {
+      metafields: metafields.map((mf) =>
+        metafieldObject(writeMetafield(mf.ownerId, mf)),
+      ),
+      userErrors: [],
+    };
   },
 
   cartTransformCreate: ({ functionHandle, blockOnFailure, metafields }) => {
     if (!FUNCTION_HANDLES.cartTransform.includes(functionHandle)) {
-      return { cartTransform: null, userErrors: [userError(["functionHandle"], "Function not found.", "FUNCTION_NOT_FOUND")] };
+      return {
+        cartTransform: null,
+        userErrors: [
+          userError(
+            ["functionHandle"],
+            "Function not found.",
+            "FUNCTION_NOT_FOUND",
+          ),
+        ],
+      };
     }
     if (state.cartTransforms.length) {
       return {
         cartTransform: null,
-        userErrors: [userError(["functionHandle"], "Could not enable cart transform because it is already registered", "FUNCTION_ALREADY_REGISTERED")],
+        userErrors: [
+          userError(
+            ["functionHandle"],
+            "Could not enable cart transform because it is already registered",
+            "FUNCTION_ALREADY_REGISTERED",
+          ),
+        ],
       };
     }
-    const ct = { id: gid("CartTransform"), functionId: functionHandle, blockOnFailure: !!blockOnFailure, createdAt: now() };
+    const ct = {
+      id: gid("CartTransform"),
+      functionId: functionHandle,
+      blockOnFailure: !!blockOnFailure,
+      createdAt: now(),
+    };
     state.cartTransforms.push(ct);
     for (const mf of metafields ?? []) writeMetafield(ct.id, mf);
-    return { cartTransform: withMetafields({ __typename: "CartTransform", ...ct }), userErrors: [] };
+    return {
+      cartTransform: withMetafields({ __typename: "CartTransform", ...ct }),
+      userErrors: [],
+    };
   },
 
   appSubscriptionCreate: ({ name, lineItems, test, trialDays, returnUrl }) => {
@@ -340,21 +495,36 @@ const root = {
     };
     state.subscriptions.push(s);
     const confirmationUrl = `${process.env.SIM_PUBLIC_URL ?? `http://localhost:${HTTP_PORT}`}/_sim/billing/confirm?id=${encodeURIComponent(s.id)}`;
-    return { appSubscription: subscriptionObject(s), confirmationUrl, userErrors: [] };
+    return {
+      appSubscription: subscriptionObject(s),
+      confirmationUrl,
+      userErrors: [],
+    };
   },
   appSubscriptionCancel: ({ id }) => {
     const s = state.subscriptions.find((x) => x.id === id);
     if (s) s.status = "CANCELLED";
-    return { appSubscription: s ? subscriptionObject(s) : null, userErrors: s ? [] : [userError(["id"], "Not found")] };
+    return {
+      appSubscription: s ? subscriptionObject(s) : null,
+      userErrors: s ? [] : [userError(["id"], "Not found")],
+    };
   },
 };
 
 function setDiscountStatus(id, status) {
   const d = state.discounts.get(id);
-  if (!d) return { automaticDiscountNode: null, userErrors: [userError(["id"], "Discount does not exist", "INVALID")] };
+  if (!d)
+    return {
+      automaticDiscountNode: null,
+      userErrors: [userError(["id"], "Discount does not exist", "INVALID")],
+    };
   d.status = status;
   return {
-    automaticDiscountNode: { __typename: "DiscountAutomaticNode", id, automaticDiscount: discountObject(d) },
+    automaticDiscountNode: {
+      __typename: "DiscountAutomaticNode",
+      id,
+      automaticDiscount: discountObject(d),
+    },
     userErrors: [],
   };
 }
@@ -367,14 +537,19 @@ const fieldResolver = (source, args, ctx, info) => {
 
 // ---------- cost limit ----------
 function cost(query) {
-  const isMutation = /^\s*(#[^\n]*\n\s*)*mutation\b/m.test(query.replace(/fragment[\s\S]*?\}\s*\}/g, ""));
+  const isMutation = /^\s*(#[^\n]*\n\s*)*mutation\b/m.test(
+    query.replace(/fragment[\s\S]*?\}\s*\}/g, ""),
+  );
   return isMutation ? 10 : 2;
 }
 
 function takeFromBucket(points) {
   const b = state.bucket;
   const t = Date.now();
-  b.available = Math.min(b.max, b.available + ((t - b.at) / 1000) * b.restoreRate);
+  b.available = Math.min(
+    b.max,
+    b.available + ((t - b.at) / 1000) * b.restoreRate,
+  );
   b.at = t;
   if (b.available < points) return false;
   b.available -= points;
@@ -384,7 +559,10 @@ function takeFromBucket(points) {
 // ---------- admin frame emulation ----------
 // What the Shopify admin does for an embedded app: sign session tokens (HS256 with the
 // app secret), open the app with id_token, exchange tokens, return from billing.
-const b64url = (v) => Buffer.from(typeof v === "string" ? v : JSON.stringify(v)).toString("base64url");
+const b64url = (v) =>
+  Buffer.from(typeof v === "string" ? v : JSON.stringify(v)).toString(
+    "base64url",
+  );
 function sessionToken(userId = 1) {
   const t = Math.floor(Date.now() / 1000);
   const header = b64url({ alg: "HS256", typ: "JWT" });
@@ -399,7 +577,9 @@ function sessionToken(userId = 1) {
     jti: randomUUID(),
     sid: randomUUID(),
   });
-  const sig = createHmac("sha256", API_SECRET).update(`${header}.${body}`).digest("base64url");
+  const sig = createHmac("sha256", API_SECRET)
+    .update(`${header}.${body}`)
+    .digest("base64url");
   return `${header}.${body}.${sig}`;
 }
 
@@ -459,20 +639,43 @@ async function handle(req, res) {
   if (gql && req.method === "POST") {
     state.requests++;
     if (req.headers["x-shopify-access-token"] !== ACCESS_TOKEN) {
-      return json(res, 401, { errors: "[API] Invalid API key or access token (unrecognized login or wrong password)" });
+      return json(res, 401, {
+        errors:
+          "[API] Invalid API key or access token (unrecognized login or wrong password)",
+      });
     }
     if (state.faults.rate && Math.random() < state.faults.rate) {
       if (state.faults.mode === "timeout") return; // never answer: the client timeout must fire
       return json(res, 502, { errors: "Bad Gateway" });
     }
-    const { query, variables, operationName } = JSON.parse((await readBody(req)) || "{}");
+    const { query, variables, operationName } = JSON.parse(
+      (await readBody(req)) || "{}",
+    );
     const points = cost(query ?? "");
     const b = state.bucket;
     if (!takeFromBucket(points)) {
       state.throttled++;
       return json(res, 200, {
-        errors: [{ message: "Throttled", extensions: { code: "THROTTLED", documentation: "https://shopify.dev/api/usage/rate-limits" } }],
-        extensions: { cost: { requestedQueryCost: points, actualQueryCost: null, throttleStatus: { maximumAvailable: b.max, currentlyAvailable: Math.floor(b.available), restoreRate: b.restoreRate } } },
+        errors: [
+          {
+            message: "Throttled",
+            extensions: {
+              code: "THROTTLED",
+              documentation: "https://shopify.dev/api/usage/rate-limits",
+            },
+          },
+        ],
+        extensions: {
+          cost: {
+            requestedQueryCost: points,
+            actualQueryCost: null,
+            throttleStatus: {
+              maximumAvailable: b.max,
+              currentlyAvailable: Math.floor(b.available),
+              restoreRate: b.restoreRate,
+            },
+          },
+        },
       });
     }
     const result = await graphql({
@@ -483,12 +686,19 @@ async function handle(req, res) {
       operationName,
       fieldResolver,
     });
-    if (result.errors) result.errors = result.errors.map((e) => (e instanceof GraphQLError ? e.toJSON() : e));
+    if (result.errors)
+      result.errors = result.errors.map((e) =>
+        e instanceof GraphQLError ? e.toJSON() : e,
+      );
     result.extensions = {
       cost: {
         requestedQueryCost: points,
         actualQueryCost: points,
-        throttleStatus: { maximumAvailable: b.max, currentlyAvailable: Math.floor(b.available), restoreRate: b.restoreRate },
+        throttleStatus: {
+          maximumAvailable: b.max,
+          currentlyAvailable: Math.floor(b.available),
+          restoreRate: b.restoreRate,
+        },
       },
     };
     return json(res, 200, result, { "x-shopify-api-version": gql[1] });
@@ -497,10 +707,20 @@ async function handle(req, res) {
   // Token exchange: the app trades a session token for an offline access token.
   if (url.pathname === "/admin/oauth/access_token" && req.method === "POST") {
     const raw = await readBody(req);
-    const body = req.headers["content-type"]?.includes("json") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
-    if (body.client_id !== API_KEY || body.client_secret !== API_SECRET) return json(res, 400, { error: "invalid_client" });
-    const [h, p, sig] = String(body.subject_token ?? body.refresh_token ?? "").split(".");
-    if (body.subject_token && createHmac("sha256", API_SECRET).update(`${h}.${p}`).digest("base64url") !== sig) {
+    const body = req.headers["content-type"]?.includes("json")
+      ? JSON.parse(raw)
+      : Object.fromEntries(new URLSearchParams(raw));
+    if (body.client_id !== API_KEY || body.client_secret !== API_SECRET)
+      return json(res, 400, { error: "invalid_client" });
+    const [h, p, sig] = String(
+      body.subject_token ?? body.refresh_token ?? "",
+    ).split(".");
+    if (
+      body.subject_token &&
+      createHmac("sha256", API_SECRET)
+        .update(`${h}.${p}`)
+        .digest("base64url") !== sig
+    ) {
       return json(res, 400, { error: "invalid_subject_token" });
     }
     return json(res, 200, {
@@ -514,25 +734,37 @@ async function handle(req, res) {
 
   // Opens the app the way the admin iframe does (signed id_token in the URL).
   if (url.pathname === "/_sim/admin/open") {
-    res.writeHead(302, { location: appUrl(url.searchParams.get("path") ?? "/app") });
+    res.writeHead(302, {
+      location: appUrl(url.searchParams.get("path") ?? "/app"),
+    });
     return res.end();
   }
   // App Bridge's idToken(): a fresh session token for the app's fetch requests.
   if (url.pathname === "/_sim/session-token") {
-    res.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*" });
+    res.writeHead(200, {
+      "content-type": "text/plain",
+      "access-control-allow-origin": "*",
+    });
     return res.end(sessionToken());
   }
 
   // Merchant approves the charge, Shopify sends them back into the app.
   if (url.pathname === "/_sim/billing/confirm") {
-    const s = state.subscriptions.find((x) => x.id === url.searchParams.get("id"));
+    const s = state.subscriptions.find(
+      (x) => x.id === url.searchParams.get("id"),
+    );
     if (!s) return json(res, 404, { error: "unknown subscription" });
     s.status = "ACTIVE";
     s.currentPeriodEnd = new Date(Date.now() + 30 * 864e5).toISOString();
     // The real returnUrl is the app inside admin.shopify.com; here the app is opened directly.
     res.writeHead(302, { location: appUrl("/app") });
     await deliverWebhook("app_subscriptions/update", {
-      app_subscription: { admin_graphql_api_id: s.id, name: s.name, status: "ACTIVE", admin_graphql_api_shop_id: "gid://shopify/Shop/1" },
+      app_subscription: {
+        admin_graphql_api_id: s.id,
+        name: s.name,
+        status: "ACTIVE",
+        admin_graphql_api_shop_id: "gid://shopify/Shop/1",
+      },
     }).catch(() => undefined);
     return res.end();
   }
@@ -553,11 +785,17 @@ async function handle(req, res) {
     return json(res, 200, { ok: true });
   }
   if (url.pathname === "/_sim/faults" && req.method === "POST") {
-    state.faults = { rate: 0, mode: "502", ...JSON.parse((await readBody(req)) || "{}") };
+    state.faults = {
+      rate: 0,
+      mode: "502",
+      ...JSON.parse((await readBody(req)) || "{}"),
+    };
     return json(res, 200, state.faults);
   }
   if (url.pathname === "/_sim/bucket" && req.method === "POST") {
-    Object.assign(state.bucket, JSON.parse((await readBody(req)) || "{}"), { at: Date.now() });
+    Object.assign(state.bucket, JSON.parse((await readBody(req)) || "{}"), {
+      at: Date.now(),
+    });
     return json(res, 200, state.bucket);
   }
   if (url.pathname === "/_sim/products/delete" && req.method === "POST") {
@@ -567,7 +805,13 @@ async function handle(req, res) {
     if (!p) return json(res, 404, { error: "unknown product" });
     state.products = state.products.filter((x) => x.id !== id);
     state.variants = state.variants.filter((v) => v.productId !== id);
-    return json(res, 200, await deliverWebhook("products/delete", { id: Number(id.split("/").pop()) }));
+    return json(
+      res,
+      200,
+      await deliverWebhook("products/delete", {
+        id: Number(id.split("/").pop()),
+      }),
+    );
   }
   if (url.pathname === "/_sim/webhooks" && req.method === "POST") {
     const { topic, payload } = JSON.parse(await readBody(req));
@@ -582,7 +826,11 @@ const onRequest = (req, res) =>
     json(res, 500, { errors: String(err?.message ?? err) });
   });
 
-http.createServer(onRequest).listen(HTTP_PORT, () => console.log(`admin sim http on :${HTTP_PORT} (${VERSION}, ${SHOP})`));
+http
+  .createServer(onRequest)
+  .listen(HTTP_PORT, () =>
+    console.log(`admin sim http on :${HTTP_PORT} (${VERSION}, ${SHOP})`),
+  );
 
 if (HTTPS_PORT) {
   // The app reaches https://demo-b2b.myshopify.com through a network alias; the
@@ -591,6 +839,11 @@ if (HTTPS_PORT) {
   const key = readFileSync(process.env.TLS_KEY ?? "/sim-tls/sim.key");
   const cert = readFileSync(process.env.TLS_CERT ?? "/sim-tls/sim.crt");
   if (!existsSync(certDir)) mkdirSync(certDir, { recursive: true });
-  copyFileSync(process.env.TLS_CERT ?? "/sim-tls/sim.crt", `${certDir}/sim.crt`);
-  https.createServer({ key, cert }, onRequest).listen(HTTPS_PORT, () => console.log(`admin sim https on :${HTTPS_PORT}`));
+  copyFileSync(
+    process.env.TLS_CERT ?? "/sim-tls/sim.crt",
+    `${certDir}/sim.crt`,
+  );
+  https
+    .createServer({ key, cert }, onRequest)
+    .listen(HTTPS_PORT, () => console.log(`admin sim https on :${HTTPS_PORT}`));
 }

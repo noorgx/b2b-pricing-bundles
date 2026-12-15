@@ -4,7 +4,10 @@
 import { readdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const root = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const root = new URL("..", import.meta.url).pathname.replace(
+  /^\/([A-Za-z]:)/,
+  "$1",
+);
 const dir = join(root, "artifacts", "function-runs");
 const LIMIT = 11_000_000;
 
@@ -24,10 +27,18 @@ const normalize = (v) => {
 
 let failed = 0;
 const rows = [];
-for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
+for (const file of readdirSync(dir)
+  .filter((f) => f.endsWith(".json"))
+  .sort()) {
   const [fn, name] = file.replace(/\.json$/, "").split("--");
   const run = JSON.parse(readFileSync(join(dir, file), "utf8"));
-  const expectedPath = join(root, "extensions", fn, "fixtures", `${name}.output.json`);
+  const expectedPath = join(
+    root,
+    "extensions",
+    fn,
+    "fixtures",
+    `${name}.output.json`,
+  );
   let status = run.success === false ? "error" : "ran";
   if (existsSync(expectedPath)) {
     const same =
@@ -39,9 +50,16 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
       console.error(`${fn}/${name} output:`, JSON.stringify(run.output));
     }
   }
-  const instructions = run.instructions ?? run.fuel_consumed ?? run.instructionCount;
+  const instructions =
+    run.instructions ?? run.fuel_consumed ?? run.instructionCount;
   if (instructions > LIMIT || run.success === false) failed++;
-  rows.push({ fn, fixture: name, status, instructions, pctOfLimit: ((instructions / LIMIT) * 100).toFixed(2) });
+  rows.push({
+    fn,
+    fixture: name,
+    status,
+    instructions,
+    pctOfLimit: ((instructions / LIMIT) * 100).toFixed(2),
+  });
 }
 console.table(rows);
 writeFileSync(join(dir, "summary.json"), JSON.stringify(rows, null, 2));

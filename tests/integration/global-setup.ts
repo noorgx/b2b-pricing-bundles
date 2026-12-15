@@ -4,12 +4,17 @@ import { join } from "node:path";
 
 export const SIM_PORT = 4402;
 export const TEST_DATABASE_URL =
-  process.env.TEST_DATABASE_URL ?? "postgresql://app:app_local_only@127.0.0.1:55440/pricing_test";
+  process.env.TEST_DATABASE_URL ??
+  "postgresql://app:app_local_only@127.0.0.1:55440/pricing_test";
 let sim: ChildProcess | undefined;
 
 export async function setup() {
   const root = join(__dirname, "..", "..");
-  execSync("npx prisma migrate deploy", { cwd: root, stdio: "pipe", env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL } });
+  execSync("npx prisma migrate deploy", {
+    cwd: root,
+    stdio: "pipe",
+    env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL },
+  });
   sim = spawn(process.execPath, [join(root, "sim", "server.mjs")], {
     env: { ...process.env, PORT: String(SIM_PORT) },
     stdio: "ignore",

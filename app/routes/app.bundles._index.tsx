@@ -16,7 +16,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       title: b.title,
       status: b.status,
       percentOff: Number(b.percentOff),
-      components: b.components.map((c) => `${c.quantity} x ${c.label}`).join(", "),
+      components: b.components
+        .map((c) => `${c.quantity} x ${c.label}`)
+        .join(", "),
     })),
   };
 };
@@ -34,7 +36,8 @@ export default function Bundles() {
             <s-stack gap="base" alignItems="center">
               <s-heading>Sell kits without double stock counting</s-heading>
               <s-paragraph>
-                A bundle product expands into its components at checkout, so inventory moves on the real items.
+                A bundle product expands into its components at checkout, so
+                inventory moves on the real items.
               </s-paragraph>
               <s-button variant="primary" href="/app/bundles/new">
                 Create a bundle
@@ -56,7 +59,9 @@ export default function Bundles() {
                     <s-link href={`/app/bundles/${b.id}`}>{b.title}</s-link>
                   </s-table-cell>
                   <s-table-cell>{b.components}</s-table-cell>
-                  <s-table-cell>{b.percentOff ? pct(b.percentOff) : "None"}</s-table-cell>
+                  <s-table-cell>
+                    {b.percentOff ? pct(b.percentOff) : "None"}
+                  </s-table-cell>
                   <s-table-cell>
                     <StatusBadge status={b.status} />
                   </s-table-cell>
@@ -70,4 +75,5 @@ export default function Bundles() {
   );
 }
 
-export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);
+export const headers: HeadersFunction = (headersArgs) =>
+  boundary.headers(headersArgs);

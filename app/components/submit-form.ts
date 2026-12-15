@@ -4,7 +4,10 @@ export function submitForm(formId: string, intent = "save") {
   if (!form) return;
   let field = form.querySelector<HTMLInputElement>('input[name="intent"]');
   if (!field) {
-    field = Object.assign(document.createElement("input"), { type: "hidden", name: "intent" });
+    field = Object.assign(document.createElement("input"), {
+      type: "hidden",
+      name: "intent",
+    });
     form.appendChild(field);
   }
   field.value = intent;

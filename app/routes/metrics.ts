@@ -10,7 +10,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }
   const depth = await prisma.syncJob.groupBy({ by: ["status"], _count: true });
   metrics.queueDepth.reset();
-  for (const row of depth) metrics.queueDepth.set({ status: row.status }, row._count);
+  for (const row of depth)
+    metrics.queueDepth.set({ status: row.status }, row._count);
   return new Response(await metrics.registry.metrics(), {
     headers: { "content-type": metrics.registry.contentType },
   });

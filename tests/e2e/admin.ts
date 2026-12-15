@@ -7,19 +7,35 @@ import { expect, type Page } from "@playwright/test";
 export const SIM = process.env.SIM_URL ?? "http://localhost:4400";
 
 export async function openAdmin(page: Page, path = "/app") {
-  await page.route("https://cdn.shopify.com/shopifycloud/app-bridge.js", (route) =>
-    route.fulfill({ contentType: "text/javascript", body: "/* App Bridge is emulated by tests/e2e/admin.ts */" }),
+  await page.route(
+    "https://cdn.shopify.com/shopifycloud/app-bridge.js",
+    (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: "/* App Bridge is emulated by tests/e2e/admin.ts */",
+      }),
   );
   await page.addInitScript((sim) => {
     const original = window.fetch.bind(window);
     window.fetch = async (input, init = {}) => {
-      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
+      const url = new URL(
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url,
+        location.href,
+      );
       if (url.origin !== location.origin) return original(input, init);
       const token = await (await original(`${sim}/_sim/session-token`)).text();
-      const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
+      const headers = new Headers(
+        init.headers ?? (input instanceof Request ? input.headers : undefined),
+      );
       headers.set("Authorization", `Bearer ${token}`);
       const response = await original(input, { ...init, headers });
-      const reauth = response.headers.get("X-Shopify-API-Request-Failure-Reauthorize-Url");
+      const reauth = response.headers.get(
+        "X-Shopify-API-Request-Failure-Reauthorize-Url",
+      );
       if (reauth) location.assign(reauth);
       return response;
     };
@@ -41,10 +57,26 @@ export async function resetShop() {
     'TRUNCATE "Session", "AuditLog", "SyncJob", "WebhookEvent", "BundleComponent", "Bundle", ' +
     '"RuleCustomerTag", "RuleTarget", "PriceTier", "PricingRule", "Shop" CASCADE';
   // No shell: the SQL goes in on stdin, so quoting works the same on Windows and Linux.
-  execFileSync("docker", ["compose", "exec", "-T", "db", "psql", "-v", "ON_ERROR_STOP=1", "-U", "app", "-d", "pricing"], {
-    input: `${sql};`,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  execFileSync(
+    "docker",
+    [
+      "compose",
+      "exec",
+      "-T",
+      "db",
+      "psql",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-U",
+      "app",
+      "-d",
+      "pricing",
+    ],
+    {
+      input: `${sql};`,
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
   await fetch(`${SIM}/_sim/reset`, { method: "POST" });
 }
 
@@ -59,6 +91,11 @@ export async function fill(page: Page, label: string, value: string) {
   await field.fill(value);
 }
 
-export async function waitForSync(predicate: (s: Awaited<ReturnType<typeof simState>>) => boolean, ms = 15_000) {
-  await expect.poll(async () => predicate(await simState()), { timeout: ms }).toBe(true);
+export async function waitForSync(
+  predicate: (s: Awaited<ReturnType<typeof simState>>) => boolean,
+  ms = 15_000,
+) {
+  await expect
+    .poll(async () => predicate(await simState()), { timeout: ms })
+    .toBe(true);
 }

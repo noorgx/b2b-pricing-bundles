@@ -24,11 +24,23 @@ const shopify = shopifyApp({
   billing: {
     [STARTER_PLAN]: {
       trialDays: 14,
-      lineItems: [{ amount: PLANS.STARTER.priceUsd, currencyCode: "USD", interval: BillingInterval.Every30Days }],
+      lineItems: [
+        {
+          amount: PLANS.STARTER.priceUsd,
+          currencyCode: "USD",
+          interval: BillingInterval.Every30Days,
+        },
+      ],
     },
     [GROWTH_PLAN]: {
       trialDays: 14,
-      lineItems: [{ amount: PLANS.GROWTH.priceUsd, currencyCode: "USD", interval: BillingInterval.Every30Days }],
+      lineItems: [
+        {
+          amount: PLANS.GROWTH.priceUsd,
+          currencyCode: "USD",
+          interval: BillingInterval.Every30Days,
+        },
+      ],
     },
   },
   future: {

@@ -3,7 +3,12 @@
 import type { PrismaClient, SyncJob } from "@prisma/client";
 import { toBundleConfiguration } from "../../domain/bundle";
 import { toFunctionConfiguration } from "../../domain/pricing-rule";
-import { PermanentAdminError, RetryableAdminError, ThrottledAdminError, type AdminGateway } from "../admin/gateway";
+import {
+  PermanentAdminError,
+  RetryableAdminError,
+  ThrottledAdminError,
+  type AdminGateway,
+} from "../admin/gateway";
 import { log } from "../observability/log.server";
 import { metrics } from "../observability/metrics.server";
 import { toRuleInput } from "../rules.server";
@@ -43,8 +48,18 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
     // The push below sends the rule as it is now, so earlier queued syncs of this rule are covered.
     const readAt = new Date();
     await db.syncJob.updateMany({
-      where: { kind: "RULE_SYNC", aggregateId: job.aggregateId, status: "PENDING", createdAt: { lte: readAt }, id: { not: job.id } },
-      data: { status: "DONE", finishedAt: new Date(), lastError: `superseded by ${job.id}` },
+      where: {
+        kind: "RULE_SYNC",
+        aggregateId: job.aggregateId,
+        status: "PENDING",
+        createdAt: { lte: readAt },
+        id: { not: job.id },
+      },
+      data: {
+        status: "DONE",
+        finishedAt: new Date(),
+        lastError: `superseded by ${job.id}`,
+      },
     });
     const rule = await db.pricingRule.findUnique({
       where: { id: job.aggregateId },
@@ -54,7 +69,10 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
     if (rule.deletedAt) {
       if (rule.shopifyDiscountId) {
         await gateway.deleteDiscount(rule.shopifyDiscountId);
-        await db.pricingRule.update({ where: { id: rule.id }, data: { shopifyDiscountId: null } });
+        await db.pricingRule.update({
+          where: { id: rule.id },
+          data: { shopifyDiscountId: null },
+        });
       }
       return;
     }
@@ -96,8 +114,18 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
     // Every sync queued before we read the bundles is covered by this run.
     const readAt = new Date();
     await db.syncJob.updateMany({
-      where: { shopDomain: job.shopDomain, kind: "BUNDLE_SYNC", status: "PENDING", createdAt: { lte: readAt }, id: { not: job.id } },
-      data: { status: "DONE", finishedAt: new Date(), lastError: `superseded by ${job.id}` },
+      where: {
+        shopDomain: job.shopDomain,
+        kind: "BUNDLE_SYNC",
+        status: "PENDING",
+        createdAt: { lte: readAt },
+        id: { not: job.id },
+      },
+      data: {
+        status: "DONE",
+        finishedAt: new Date(),
+        lastError: `superseded by ${job.id}`,
+      },
     });
     const bundles = await db.bundle.findMany({
       where: { shopDomain: job.shopDomain, status: "ACTIVE", deletedAt: null },
@@ -108,29 +136,55 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
         title: b.title,
         parentVariantId: b.parentVariantId,
         percentOff: Number(b.percentOff),
-        components: b.components.map((c) => ({ variantId: c.variantId, label: c.label, quantity: c.quantity })),
+        components: b.components.map((c) => ({
+          variantId: c.variantId,
+          label: c.label,
+          quantity: c.quantity,
+        })),
       })),
     );
     const transform = await gateway.ensureCartTransform();
-    await gateway.setBundleConfiguration(transform.id, config, transform.compareDigest);
+    await gateway.setBundleConfiguration(
+      transform.id,
+      config,
+      transform.compareDigest,
+    );
     await gateway.setStorefrontSummary(
       "bundles",
       bundles.map((b) => ({
         parentVariantId: b.parentVariantId,
         title: b.title,
         percentOff: Number(b.percentOff),
-        components: b.components.map((c) => ({ variantId: c.variantId, label: c.label, quantity: c.quantity })),
+        components: b.components.map((c) => ({
+          variantId: c.variantId,
+          label: c.label,
+          quantity: c.quantity,
+        })),
       })),
     );
-    await db.shop.update({ where: { domain: job.shopDomain }, data: { cartTransformId: transform.id } });
+    await db.shop.update({
+      where: { domain: job.shopDomain },
+      data: { cartTransformId: transform.id },
+    });
   }
 
   async function checkDeletedVariants(job: SyncJob, gateway: AdminGateway) {
     const bundles = await db.bundle.findMany({
-      where: { shopDomain: job.shopDomain, deletedAt: null, status: { not: "BROKEN" } },
+      where: {
+        shopDomain: job.shopDomain,
+        deletedAt: null,
+        status: { not: "BROKEN" },
+      },
       include: { components: true },
     });
-    const ids = [...new Set(bundles.flatMap((b) => [b.parentVariantId, ...b.components.map((c) => c.variantId)]))];
+    const ids = [
+      ...new Set(
+        bundles.flatMap((b) => [
+          b.parentVariantId,
+          ...b.components.map((c) => c.variantId),
+        ]),
+      ),
+    ];
     const existing = await gateway.existingIds(ids);
     const missing = ids.filter((id) => !existing.has(id));
     if (!missing.length) return;
@@ -138,14 +192,21 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
     await bundlesService(db).markBroken(job.shopDomain, missing);
   }
 
-  type Outcome = { kind: "done" | "retry" | "dead" } | { kind: "throttled"; until: Date };
+  type Outcome =
+    { kind: "done" | "retry" | "dead" } | { kind: "throttled"; until: Date };
 
   /** Back to PENDING without using an attempt: rate limiting is not a failure. */
   async function release(ids: string[], until: Date) {
     if (!ids.length) return;
     await db.syncJob.updateMany({
       where: { id: { in: ids } },
-      data: { status: "PENDING", lockedUntil: null, attempts: { decrement: 1 }, runAfter: until, lastError: "Waiting for the Shopify rate limit" },
+      data: {
+        status: "PENDING",
+        lockedUntil: null,
+        attempts: { decrement: 1 },
+        runAfter: until,
+        lastError: "Waiting for the Shopify rate limit",
+      },
     });
   }
 
@@ -156,41 +217,75 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
       if (job.kind === "RULE_SYNC") {
         await syncRule(job, gateway);
         await publishTierSummary(job.shopDomain, gateway);
-      }
-      else if (job.kind === "BUNDLE_SYNC" || job.kind === "CART_TRANSFORM_ENSURE") await syncBundles(job, gateway);
-      else if (job.kind === "VARIANT_DELETED") await checkDeletedVariants(job, gateway);
+      } else if (
+        job.kind === "BUNDLE_SYNC" ||
+        job.kind === "CART_TRANSFORM_ENSURE"
+      )
+        await syncBundles(job, gateway);
+      else if (job.kind === "VARIANT_DELETED")
+        await checkDeletedVariants(job, gateway);
       await db.syncJob.update({
         where: { id: job.id },
-        data: { status: "DONE", finishedAt: new Date(), lockedUntil: null, lastError: null },
+        data: {
+          status: "DONE",
+          finishedAt: new Date(),
+          lockedUntil: null,
+          lastError: null,
+        },
       });
       metrics.jobs.inc({ kind: job.kind, outcome: "done" });
-      log.info("job.done", { jobId: job.id, kind: job.kind, shop: job.shopDomain, attempts: job.attempts });
+      log.info("job.done", {
+        jobId: job.id,
+        kind: job.kind,
+        shop: job.shopDomain,
+        attempts: job.attempts,
+      });
       return { kind: "done" };
     } catch (err) {
       if (err instanceof ThrottledAdminError) {
         // Small jitter so the waiting jobs do not all hit the refilled bucket at the same instant
-        const until = new Date(Date.now() + (err.retryAfterMs ?? 1000) + Math.floor(Math.random() * 250));
+        const until = new Date(
+          Date.now() +
+            (err.retryAfterMs ?? 1000) +
+            Math.floor(Math.random() * 250),
+        );
         await release([job.id], until);
         // Pause the whole shop: no worker claims its jobs until the bucket has refilled.
         await db.$executeRaw`
           UPDATE "Shop" SET "syncPausedUntil" = GREATEST(COALESCE("syncPausedUntil", ${until}), ${until})
           WHERE domain = ${job.shopDomain}`;
         metrics.jobs.inc({ kind: job.kind, outcome: "throttled" });
-        log.info("job.throttled", { jobId: job.id, kind: job.kind, shop: job.shopDomain, until: until.toISOString() });
+        log.info("job.throttled", {
+          jobId: job.id,
+          kind: job.kind,
+          shop: job.shopDomain,
+          until: until.toISOString(),
+        });
         return { kind: "throttled", until };
       }
       const message = err instanceof Error ? err.message : String(err);
       // Only a rejection by Shopify is final; anything else (bugs included) retries with backoff until MAX_ATTEMPTS.
       const permanent = err instanceof PermanentAdminError;
       const dead = permanent || job.attempts >= MAX_ATTEMPTS;
-      const delay = err instanceof RetryableAdminError && err.retryAfterMs !== undefined
-        ? Math.max(err.retryAfterMs, backoffMs(job.attempts))
-        : backoffMs(job.attempts);
+      const delay =
+        err instanceof RetryableAdminError && err.retryAfterMs !== undefined
+          ? Math.max(err.retryAfterMs, backoffMs(job.attempts))
+          : backoffMs(job.attempts);
       await db.syncJob.update({
         where: { id: job.id },
         data: dead
-          ? { status: "DEAD", lockedUntil: null, lastError: message, finishedAt: new Date() }
-          : { status: "PENDING", lockedUntil: null, lastError: message, runAfter: new Date(Date.now() + delay) },
+          ? {
+              status: "DEAD",
+              lockedUntil: null,
+              lastError: message,
+              finishedAt: new Date(),
+            }
+          : {
+              status: "PENDING",
+              lockedUntil: null,
+              lastError: message,
+              runAfter: new Date(Date.now() + delay),
+            },
       });
       metrics.jobs.inc({ kind: job.kind, outcome: dead ? "dead" : "retry" });
       log[dead ? "error" : "warn"](dead ? "job.dead" : "job.retry", {
@@ -203,7 +298,10 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
       });
       return { kind: dead ? "dead" : "retry" };
     } finally {
-      metrics.jobSeconds.observe({ kind: job.kind }, (performance.now() - started) / 1000);
+      metrics.jobSeconds.observe(
+        { kind: job.kind },
+        (performance.now() - started) / 1000,
+      );
     }
   }
 
@@ -215,43 +313,59 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
       const jobs = await claim(batch);
       // One shop's jobs run in order; different shops run in parallel.
       const byShop = Map.groupBy(jobs, (j) => j.shopDomain);
-      await Promise.all([...byShop.values()].map(async (list) => {
-        // Each job pushes current state: one run per aggregate covers every job for it in the batch
-        // (all bundle syncs of the shop; all syncs of one rule).
-        const lastFor = new Map<string, SyncJob>();
-        for (const j of list) {
-          if (j.kind === "BUNDLE_SYNC" || j.kind === "RULE_SYNC") lastFor.set(`${j.kind}:${j.aggregateId}`, j);
-        }
-        const superseded = list.filter((j) => {
-          const keep = lastFor.get(`${j.kind}:${j.aggregateId}`);
-          return keep !== undefined && keep !== j;
-        });
-        for (const j of superseded) {
-          const keep = lastFor.get(`${j.kind}:${j.aggregateId}`)!;
-          await db.syncJob.update({
-            where: { id: j.id },
-            data: { status: "DONE", finishedAt: new Date(), lockedUntil: null, lastError: `superseded by ${keep.id}` },
-          });
-        }
-        const queue = list.filter((j) => !superseded.includes(j));
-        for (let i = 0; i < queue.length; i++) {
-          const outcome = await run(queue[i]);
-          if (outcome.kind === "throttled") {
-            // The shop's bucket is empty: the rest of its batch would only be throttled too.
-            await release(queue.slice(i + 1).map((j) => j.id), outcome.until);
-            break;
+      await Promise.all(
+        [...byShop.values()].map(async (list) => {
+          // Each job pushes current state: one run per aggregate covers every job for it in the batch
+          // (all bundle syncs of the shop; all syncs of one rule).
+          const lastFor = new Map<string, SyncJob>();
+          for (const j of list) {
+            if (j.kind === "BUNDLE_SYNC" || j.kind === "RULE_SYNC")
+              lastFor.set(`${j.kind}:${j.aggregateId}`, j);
           }
-        }
-      }));
+          const superseded = list.filter((j) => {
+            const keep = lastFor.get(`${j.kind}:${j.aggregateId}`);
+            return keep !== undefined && keep !== j;
+          });
+          for (const j of superseded) {
+            const keep = lastFor.get(`${j.kind}:${j.aggregateId}`)!;
+            await db.syncJob.update({
+              where: { id: j.id },
+              data: {
+                status: "DONE",
+                finishedAt: new Date(),
+                lockedUntil: null,
+                lastError: `superseded by ${keep.id}`,
+              },
+            });
+          }
+          const queue = list.filter((j) => !superseded.includes(j));
+          for (let i = 0; i < queue.length; i++) {
+            const outcome = await run(queue[i]);
+            if (outcome.kind === "throttled") {
+              // The shop's bucket is empty: the rest of its batch would only be throttled too.
+              await release(
+                queue.slice(i + 1).map((j) => j.id),
+                outcome.until,
+              );
+              break;
+            }
+          }
+        }),
+      );
       return jobs.length;
     },
     /** DLQ replay from the admin: a DEAD job gets a fresh set of attempts. */
     retryDead(shopDomain: string, id: string) {
       return db.syncJob.updateMany({
         where: { id, shopDomain, status: "DEAD" },
-        data: { status: "PENDING", attempts: 0, runAfter: new Date(), lastError: null, finishedAt: null },
+        data: {
+          status: "PENDING",
+          attempts: 0,
+          runAfter: new Date(),
+          lastError: null,
+          finishedAt: null,
+        },
       });
     },
   };
 }
-

@@ -1,4 +1,7 @@
-const TONES: Record<string, "success" | "info" | "warning" | "critical" | "neutral"> = {
+const TONES: Record<
+  string,
+  "success" | "info" | "warning" | "critical" | "neutral"
+> = {
   ACTIVE: "success",
   DRAFT: "neutral",
   PAUSED: "warning",

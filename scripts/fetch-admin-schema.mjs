@@ -5,14 +5,22 @@ import { writeFileSync } from "node:fs";
 import { buildClientSchema, getIntrospectionQuery, printSchema } from "graphql";
 
 const version = process.argv[2] ?? "2026-10";
-const res = await fetch(`https://shopify.dev/admin-graphql-direct-proxy/${version}`, {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ query: getIntrospectionQuery({ descriptions: false }) }),
-});
+const res = await fetch(
+  `https://shopify.dev/admin-graphql-direct-proxy/${version}`,
+  {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      query: getIntrospectionQuery({ descriptions: false }),
+    }),
+  },
+);
 if (!res.ok) throw new Error(`schema fetch failed: ${res.status}`);
 const { data } = await res.json();
 const sdl = printSchema(buildClientSchema(data));
 const out = `contracts/shopify/admin-${version}.graphql`;
-writeFileSync(out, `# Shopify Admin GraphQL API ${version}, fetched ${new Date().toISOString().slice(0, 10)} from shopify.dev\n${sdl}\n`);
+writeFileSync(
+  out,
+  `# Shopify Admin GraphQL API ${version}, fetched ${new Date().toISOString().slice(0, 10)} from shopify.dev\n${sdl}\n`,
+);
 console.log(`${out}: ${(sdl.length / 1024).toFixed(0)} KiB`);

@@ -1,7 +1,12 @@
 // Per-request context for admin routes: verified shop, staff actor, Admin API gateway.
 import { redirect } from "react-router";
 import prisma from "../db.server";
-import { authenticate, BILLING_IS_TEST, GROWTH_PLAN, STARTER_PLAN } from "../shopify.server";
+import {
+  authenticate,
+  BILLING_IS_TEST,
+  GROWTH_PLAN,
+  STARTER_PLAN,
+} from "../shopify.server";
 import { createAdminGateway } from "./admin/gateway";
 
 export async function adminContext(request: Request) {
@@ -18,9 +23,17 @@ export async function adminContext(request: Request) {
 /** Reads the active subscription from Shopify, caches the plan, and sends shops without one to /app/plan. */
 export async function requirePlan(request: Request) {
   const ctx = await adminContext(request);
-  const { appSubscriptions } = await ctx.billing.check({ plans: [STARTER_PLAN, GROWTH_PLAN], isTest: BILLING_IS_TEST });
+  const { appSubscriptions } = await ctx.billing.check({
+    plans: [STARTER_PLAN, GROWTH_PLAN],
+    isTest: BILLING_IS_TEST,
+  });
   const active = appSubscriptions[0];
-  const plan: "NONE" | "STARTER" | "GROWTH" = active?.name === GROWTH_PLAN ? "GROWTH" : active?.name === STARTER_PLAN ? "STARTER" : "NONE";
+  const plan: "NONE" | "STARTER" | "GROWTH" =
+    active?.name === GROWTH_PLAN
+      ? "GROWTH"
+      : active?.name === STARTER_PLAN
+        ? "STARTER"
+        : "NONE";
   await prisma.shop.upsert({
     where: { domain: ctx.shop },
     create: { domain: ctx.shop, plan },
@@ -36,7 +49,8 @@ export async function requirePlan(request: Request) {
 /** Form values come as strings; this keeps parsing in one place. */
 export function formJson<T>(form: FormData, key = "payload"): T {
   const raw = form.get(key);
-  if (typeof raw !== "string") throw new Response("Missing form payload", { status: 400 });
+  if (typeof raw !== "string")
+    throw new Response("Missing form payload", { status: 400 });
   try {
     return JSON.parse(raw) as T;
   } catch {

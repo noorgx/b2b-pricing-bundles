@@ -27,10 +27,15 @@ const TOPICS: Record<string, string> = {
 
 /** The library reports topics as PRODUCTS_DELETE; the header says products/delete. */
 export function normalizeTopic(topic: string): string {
-  return topic.includes("/") ? topic.toLowerCase() : (TOPICS[topic.toUpperCase()] ?? topic.toLowerCase());
+  return topic.includes("/")
+    ? topic.toLowerCase()
+    : (TOPICS[topic.toUpperCase()] ?? topic.toLowerCase());
 }
 
-export async function handleWebhook(db: PrismaClient, input: WebhookInput): Promise<WebhookResult> {
+export async function handleWebhook(
+  db: PrismaClient,
+  input: WebhookInput,
+): Promise<WebhookResult> {
   const topic = normalizeTopic(input.topic);
   const result = await db.$transaction(async (tx) => {
     // Inbox: the insert and the effect commit together, so a crash between them cannot lose or double an event.
@@ -44,26 +49,49 @@ export async function handleWebhook(db: PrismaClient, input: WebhookInput): Prom
       case "products/delete": {
         const id = (input.payload as { id?: number | string })?.id;
         if (!id) return "ignored" as const;
-        const shop = await tx.shop.findUnique({ where: { domain: input.shop } });
+        const shop = await tx.shop.findUnique({
+          where: { domain: input.shop },
+        });
         if (!shop) return "ignored" as const;
-        await enqueue(tx, input.shop, "VARIANT_DELETED", `gid://shopify/Product/${id}`, input.eventId);
+        await enqueue(
+          tx,
+          input.shop,
+          "VARIANT_DELETED",
+          `gid://shopify/Product/${id}`,
+          input.eventId,
+        );
         return "processed" as const;
       }
       case "app/uninstalled": {
         await tx.session.deleteMany({ where: { shop: input.shop } });
         await tx.shop.updateMany({
           where: { domain: input.shop },
-          data: { uninstalledAt: new Date(), plan: "NONE", cartTransformId: null },
+          data: {
+            uninstalledAt: new Date(),
+            plan: "NONE",
+            cartTransformId: null,
+          },
         });
         // Shopify removes the app's discounts and cart transform itself; pending jobs can only fail now.
         await tx.syncJob.updateMany({
-          where: { shopDomain: input.shop, status: { in: ["PENDING", "RUNNING"] } },
-          data: { status: "DONE", lastError: "app uninstalled", finishedAt: new Date() },
+          where: {
+            shopDomain: input.shop,
+            status: { in: ["PENDING", "RUNNING"] },
+          },
+          data: {
+            status: "DONE",
+            lastError: "app uninstalled",
+            finishedAt: new Date(),
+          },
         });
         return "processed" as const;
       }
       case "app_subscriptions/update": {
-        const sub = (input.payload as { app_subscription?: { name?: string; status?: string } })?.app_subscription;
+        const sub = (
+          input.payload as {
+            app_subscription?: { name?: string; status?: string };
+          }
+        )?.app_subscription;
         if (!sub) return "ignored" as const;
         const plan =
           sub.status === "ACTIVE"
@@ -73,7 +101,11 @@ export async function handleWebhook(db: PrismaClient, input: WebhookInput): Prom
                 ? "STARTER"
                 : "NONE"
             : "NONE";
-        await tx.shop.upsert({ where: { domain: input.shop }, create: { domain: input.shop, plan }, update: { plan } });
+        await tx.shop.upsert({
+          where: { domain: input.shop },
+          create: { domain: input.shop, plan },
+          update: { plan },
+        });
         return "processed" as const;
       }
       default:
@@ -82,6 +114,11 @@ export async function handleWebhook(db: PrismaClient, input: WebhookInput): Prom
     }
   });
   metrics.webhooks.inc({ topic, result });
-  log.info("webhook", { topic, shop: input.shop, eventId: input.eventId, result });
+  log.info("webhook", {
+    topic,
+    shop: input.shop,
+    eventId: input.eventId,
+    result,
+  });
   return result;
 }

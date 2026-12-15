@@ -16,13 +16,21 @@ export function ResourceSearch({ kind, label, selectedIds, onPick }: Props) {
 
   useEffect(() => {
     if (!query.trim()) return; // results only after the merchant types
-    const t = setTimeout(() => fetcher.load(`/app/api/search?kind=${kind}&q=${encodeURIComponent(query)}`), 250);
+    const t = setTimeout(
+      () =>
+        fetcher.load(
+          `/app/api/search?kind=${kind}&q=${encodeURIComponent(query)}`,
+        ),
+      250,
+    );
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, kind]);
 
   const items = query.trim()
-    ? (fetcher.data?.items ?? []).filter((i) => !selectedIds.includes(i.id)).slice(0, 6)
+    ? (fetcher.data?.items ?? [])
+        .filter((i) => !selectedIds.includes(i.id))
+        .slice(0, 6)
     : [];
 
   return (
@@ -36,13 +44,28 @@ export function ResourceSearch({ kind, label, selectedIds, onPick }: Props) {
       {items.length > 0 && (
         <s-box border="base" borderRadius="base">
           {items.map((item) => (
-            <s-box key={item.id} padding="small-200" borderWidth="none none base none" borderColor="base">
-              <s-stack direction="inline" justifyContent="space-between" alignItems="center">
+            <s-box
+              key={item.id}
+              padding="small-200"
+              borderWidth="none none base none"
+              borderColor="base"
+            >
+              <s-stack
+                direction="inline"
+                justifyContent="space-between"
+                alignItems="center"
+              >
                 <s-stack gap="none">
                   <s-text>{item.label}</s-text>
-                  {item.detail && <s-text color="subdued">{item.detail}</s-text>}
+                  {item.detail && (
+                    <s-text color="subdued">{item.detail}</s-text>
+                  )}
                 </s-stack>
-                <s-button variant="tertiary" onClick={() => onPick(item)} accessibilityLabel={`Add ${item.label}`}>
+                <s-button
+                  variant="tertiary"
+                  onClick={() => onPick(item)}
+                  accessibilityLabel={`Add ${item.label}`}
+                >
                   Add
                 </s-button>
               </s-stack>

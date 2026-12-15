@@ -12,7 +12,12 @@ export async function enqueue(
   // The same change never queues twice: dedupeKey is unique.
   await tx.syncJob.upsert({
     where: { dedupeKey: `${kind}:${aggregateId}:${version}` },
-    create: { shopDomain, kind, aggregateId, dedupeKey: `${kind}:${aggregateId}:${version}` },
+    create: {
+      shopDomain,
+      kind,
+      aggregateId,
+      dedupeKey: `${kind}:${aggregateId}:${version}`,
+    },
     update: {},
   });
 }

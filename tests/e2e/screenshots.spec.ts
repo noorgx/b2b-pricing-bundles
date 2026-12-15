@@ -23,17 +23,35 @@ test("plan selection on a fresh install", async ({ page }) => {
   await settle(page);
   await shot(page, "01-plan");
   await page.getByRole("button", { name: "Start Growth trial" }).click();
-  await expect(page.getByRole("heading", { name: "B2B pricing and bundles" })).toBeVisible({ timeout: 20_000 });
+  await expect(
+    page.getByRole("heading", { name: "B2B pricing and bundles" }),
+  ).toBeVisible({ timeout: 20_000 });
 });
 
 test("seeded admin pages", async ({ page }) => {
-  execFileSync("npx", ["vitest", "run", "--config", "vitest.load.config.ts", "tests/load/seed-demo.load.ts"], {
-    env: { ...process.env, SEED_DEMO: "1" },
-    stdio: "pipe",
-    shell: process.platform === "win32",
-  });
+  execFileSync(
+    "npx",
+    [
+      "vitest",
+      "run",
+      "--config",
+      "vitest.load.config.ts",
+      "tests/load/seed-demo.load.ts",
+    ],
+    {
+      env: { ...process.env, SEED_DEMO: "1" },
+      stdio: "pipe",
+      shell: process.platform === "win32",
+    },
+  );
   // Let the worker push everything to Shopify (2 active + 1 paused rule; the draft stays local)
-  await expect.poll(async () => (await (await fetch(`${SIM}/_sim/state`)).json()).discounts.length, { timeout: 30_000 }).toBe(3);
+  await expect
+    .poll(
+      async () =>
+        (await (await fetch(`${SIM}/_sim/state`)).json()).discounts.length,
+      { timeout: 30_000 },
+    )
+    .toBe(3);
   await page.waitForTimeout(1500);
 
   await openAdmin(page, "/app");
@@ -53,7 +71,9 @@ test("seeded admin pages", async ({ page }) => {
 
   await openAdmin(page, "/app/rules/new");
   await settle(page);
-  await page.getByLabel("Who gets these prices").selectOption("TAGGED_CUSTOMERS");
+  await page
+    .getByLabel("Who gets these prices")
+    .selectOption("TAGGED_CUSTOMERS");
   await page.getByRole("button", { name: "Save" }).first().click();
   await expect(page.getByText("Validation failed").first()).toBeVisible();
   await settle(page);
@@ -69,24 +89,37 @@ test("seeded admin pages", async ({ page }) => {
   await shot(page, "07-bundle-editor");
 });
 
-test("failure handling: deleted product and a rejected change", async ({ page }) => {
+test("failure handling: deleted product and a rejected change", async ({
+  page,
+}) => {
   // The merchant deletes the tamper in Shopify: the starter kit breaks and leaves checkout
-  await fetch(`${SIM}/_sim/products/delete`, { method: "POST", body: JSON.stringify({ id: "gid://shopify/Product/1008" }) });
-  // A discount removed by hand in Shopify admin: the next update is rejected and dead-lettered
-  execFileSync("docker", ["compose", "exec", "-T", "db", "psql", "-U", "app", "-d", "pricing"], {
-    input: `UPDATE "PricingRule" SET "shopifyDiscountId" = 'gid://shopify/DiscountAutomaticNode/1' WHERE title = 'Cups by the box';`,
-    stdio: ["pipe", "pipe", "pipe"],
+  await fetch(`${SIM}/_sim/products/delete`, {
+    method: "POST",
+    body: JSON.stringify({ id: "gid://shopify/Product/1008" }),
   });
+  // A discount removed by hand in Shopify admin: the next update is rejected and dead-lettered
+  execFileSync(
+    "docker",
+    ["compose", "exec", "-T", "db", "psql", "-U", "app", "-d", "pricing"],
+    {
+      input: `UPDATE "PricingRule" SET "shopifyDiscountId" = 'gid://shopify/DiscountAutomaticNode/1' WHERE title = 'Cups by the box';`,
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
   await openAdmin(page, "/app/rules");
   await page.getByRole("link", { name: "Cups by the box" }).click();
   await page.waitForURL(/\/app\/rules\/[0-9a-f-]{36}/);
-  await page.getByLabel("Title", { exact: true }).fill("Cups by the box (2027)");
+  await page
+    .getByLabel("Title", { exact: true })
+    .fill("Cups by the box (2027)");
   await page.getByRole("button", { name: "Save" }).first().click();
   await expect(page.getByText("The change is queued").first()).toBeVisible();
   await page.waitForTimeout(4000);
 
   await openAdmin(page, "/app");
-  await expect(page.getByText("1 bundle stopped working").first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("1 bundle stopped working").first()).toBeVisible({
+    timeout: 15_000,
+  });
   await settle(page);
   await shot(page, "08-overview-alerts");
 

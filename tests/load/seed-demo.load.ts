@@ -12,13 +12,23 @@ const v = (n: number) => `gid://shopify/ProductVariant/${n}`;
 it.skipIf(!process.env.SEED_DEMO)("seeds demo rules and bundles", async () => {
   const rules = rulesService(db);
   const bundles = bundlesService(db);
-  await db.shop.upsert({ where: { domain: SHOP }, create: { domain: SHOP, plan: "GROWTH" }, update: { plan: "GROWTH" } });
+  await db.shop.upsert({
+    where: { domain: SHOP },
+    create: { domain: SHOP, plan: "GROWTH" },
+    update: { plan: "GROWTH" },
+  });
 
   await rules.save(SHOP, "maria@demo-b2b.test", {
     title: "Wholesale cafes",
     eligibility: "B2B_ONLY",
     customerTags: [],
-    targets: [{ kind: "COLLECTION", gid: "gid://shopify/Collection/501", label: "Coffee" }],
+    targets: [
+      {
+        kind: "COLLECTION",
+        gid: "gid://shopify/Collection/501",
+        label: "Coffee",
+      },
+    ],
     tiers: [
       { minQuantity: 10, percentOff: 5 },
       { minQuantity: 50, percentOff: 10 },
@@ -31,8 +41,16 @@ it.skipIf(!process.env.SEED_DEMO)("seeds demo rules and bundles", async () => {
     eligibility: "EVERYONE",
     customerTags: [],
     targets: [
-      { kind: "PRODUCT", gid: "gid://shopify/Product/1006", label: "Paper Cups 8 oz" },
-      { kind: "PRODUCT", gid: "gid://shopify/Product/1007", label: "Paper Cups 12 oz" },
+      {
+        kind: "PRODUCT",
+        gid: "gid://shopify/Product/1006",
+        label: "Paper Cups 8 oz",
+      },
+      {
+        kind: "PRODUCT",
+        gid: "gid://shopify/Product/1007",
+        label: "Paper Cups 12 oz",
+      },
     ],
     tiers: [
       { minQuantity: 5, percentOff: 4 },
@@ -44,7 +62,13 @@ it.skipIf(!process.env.SEED_DEMO)("seeds demo rules and bundles", async () => {
     title: "Partner roasters",
     eligibility: "TAGGED_CUSTOMERS",
     customerTags: ["partner", "roaster"],
-    targets: [{ kind: "COLLECTION", gid: "gid://shopify/Collection/503", label: "Barista Tools" }],
+    targets: [
+      {
+        kind: "COLLECTION",
+        gid: "gid://shopify/Collection/503",
+        label: "Barista Tools",
+      },
+    ],
     tiers: [{ minQuantity: 3, percentOff: 12 }],
     status: "PAUSED",
   });
@@ -52,7 +76,13 @@ it.skipIf(!process.env.SEED_DEMO)("seeds demo rules and bundles", async () => {
     title: "Restaurant group pilot",
     eligibility: "B2B_ONLY",
     customerTags: [],
-    targets: [{ kind: "COLLECTION", gid: "gid://shopify/Collection/502", label: "Cafe Supplies" }],
+    targets: [
+      {
+        kind: "COLLECTION",
+        gid: "gid://shopify/Collection/502",
+        label: "Cafe Supplies",
+      },
+    ],
     tiers: [
       { minQuantity: 24, percentOff: 6 },
       { minQuantity: 96, percentOff: 11 },
@@ -65,7 +95,11 @@ it.skipIf(!process.env.SEED_DEMO)("seeds demo rules and bundles", async () => {
     parentVariantId: v(10120),
     percentOff: 10,
     components: [
-      { variantId: v(10010), label: "House Espresso Blend - 250 g", quantity: 2 },
+      {
+        variantId: v(10010),
+        label: "House Espresso Blend - 250 g",
+        quantity: 2,
+      },
       { variantId: v(10080), label: "Steel Tamper 58 mm", quantity: 1 },
       { variantId: v(10090), label: "Milk Pitcher 600 ml", quantity: 1 },
     ],
@@ -77,9 +111,21 @@ it.skipIf(!process.env.SEED_DEMO)("seeds demo rules and bundles", async () => {
     percentOff: 8,
     components: [
       { variantId: v(10100), label: "Burr Grinder Pro", quantity: 1 },
-      { variantId: v(10011), label: "House Espresso Blend - 1 kg", quantity: 5 },
-      { variantId: v(10051), label: "Paper Cups 8 oz - Box of 1000", quantity: 2 },
-      { variantId: v(10110), label: "Cleaning Tablets - Tub of 100", quantity: 1 },
+      {
+        variantId: v(10011),
+        label: "House Espresso Blend - 1 kg",
+        quantity: 5,
+      },
+      {
+        variantId: v(10051),
+        label: "Paper Cups 8 oz - Box of 1000",
+        quantity: 2,
+      },
+      {
+        variantId: v(10110),
+        label: "Cleaning Tablets - Tub of 100",
+        quantity: 1,
+      },
     ],
     status: "ACTIVE",
   });

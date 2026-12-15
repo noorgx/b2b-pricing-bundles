@@ -7,7 +7,9 @@ export default function extension() {
 }
 
 function TierProgress() {
-  const entry = shopify.appMetafields.value.find((e) => e.metafield.key === "tiers" && e.target.type === "shop");
+  const entry = shopify.appMetafields.value.find(
+    (e) => e.metafield.key === "tiers" && e.target.type === "shop",
+  );
   if (!entry) return null;
   let rules;
   try {
@@ -25,13 +27,26 @@ function TierProgress() {
 
   const t = shopify.i18n.translate;
   if (!progress.next) {
-    return <s-banner tone="success">{t("top", { percent: progress.reached.percentOff })}</s-banner>;
+    return (
+      <s-banner tone="success">
+        {t("top", { percent: progress.reached.percentOff })}
+      </s-banner>
+    );
   }
   return (
     <s-banner tone="info" heading={progress.rule}>
       <s-stack gap="small-200">
-        {progress.reached && <s-text>{t("reached", { percent: progress.reached.percentOff })}</s-text>}
-        <s-text>{t("next", { count: progress.next.missing, percent: progress.next.percentOff })}</s-text>
+        {progress.reached && (
+          <s-text>
+            {t("reached", { percent: progress.reached.percentOff })}
+          </s-text>
+        )}
+        <s-text>
+          {t("next", {
+            count: progress.next.missing,
+            percent: progress.next.percentOff,
+          })}
+        </s-text>
       </s-stack>
     </s-banner>
   );

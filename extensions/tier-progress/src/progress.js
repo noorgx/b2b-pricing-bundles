@@ -12,11 +12,16 @@ export function tierProgress(rules, lines, buyer) {
     if (rule.collectionIds?.length) continue;
     if (rule.eligibility === "B2B_ONLY" && !buyer.isB2B) continue;
     if (rule.eligibility === "TAGGED_CUSTOMERS") continue; // customer tags are not visible here
-    const targeted = lines.filter((l) => l.productId && (rule.productIds.length === 0 || rule.productIds.includes(l.productId)));
+    const targeted = lines.filter(
+      (l) =>
+        l.productId &&
+        (rule.productIds.length === 0 || rule.productIds.includes(l.productId)),
+    );
     const quantity = targeted.reduce((sum, l) => sum + l.quantity, 0);
     if (quantity === 0) continue;
     const tiers = [...rule.tiers].sort((a, b) => a.minQuantity - b.minQuantity);
-    const reached = tiers.filter((t) => quantity >= t.minQuantity).at(-1) ?? null;
+    const reached =
+      tiers.filter((t) => quantity >= t.minQuantity).at(-1) ?? null;
     const next = tiers.find((t) => quantity < t.minQuantity) ?? null;
     return {
       rule: rule.title,

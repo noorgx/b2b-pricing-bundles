@@ -1,5 +1,11 @@
 // Prometheus metrics, served at /metrics (bearer token) by app/routes/metrics.ts.
-import { Counter, Gauge, Histogram, Registry, collectDefaultMetrics } from "prom-client";
+import {
+  Counter,
+  Gauge,
+  Histogram,
+  Registry,
+  collectDefaultMetrics,
+} from "prom-client";
 
 const registry = new Registry();
 collectDefaultMetrics({ register: registry, prefix: "b2b_" });

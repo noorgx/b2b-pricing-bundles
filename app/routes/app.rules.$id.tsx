@@ -1,6 +1,17 @@
 import { useState } from "react";
-import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Form, redirect, useActionData, useLoaderData, useNavigation, useSearchParams } from "react-router";
+import type {
+  ActionFunctionArgs,
+  HeadersFunction,
+  LoaderFunctionArgs,
+} from "react-router";
+import {
+  Form,
+  redirect,
+  useActionData,
+  useLoaderData,
+  useNavigation,
+  useSearchParams,
+} from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import type { RuleStatus } from "@prisma/client";
 import prisma from "../db.server";
@@ -36,7 +47,13 @@ const BLANK: Payload = {
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { shop } = await requirePlan(request);
-  if (params.id === "new") return { id: null, rule: BLANK, status: "DRAFT" as RuleStatus, discountId: null };
+  if (params.id === "new")
+    return {
+      id: null,
+      rule: BLANK,
+      status: "DRAFT" as RuleStatus,
+      discountId: null,
+    };
   const rule = await rulesService(prisma).get(shop, params.id!);
   return {
     id: rule.id,
@@ -57,7 +74,10 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       return redirect("/app/rules");
     }
     const payload = formJson<Payload>(form);
-    const existing = params.id === "new" ? undefined : { id: params.id!, version: payload.version ?? 0 };
+    const existing =
+      params.id === "new"
+        ? undefined
+        : { id: params.id!, version: payload.version ?? 0 };
     const saved = await service.save(shop, actor, payload, existing);
     return redirect(`/app/rules/${saved.id}?saved=1`);
   } catch (err) {
@@ -78,20 +98,31 @@ export default function RuleEditor() {
   const errors: FieldErrors = result?.problem.errors ?? {};
   const saving = navigation.state === "submitting";
 
-  const set = <K extends keyof Payload>(key: K, value: Payload[K]) => setRule((r) => ({ ...r, [key]: value }));
+  const set = <K extends keyof Payload>(key: K, value: Payload[K]) =>
+    setRule((r) => ({ ...r, [key]: value }));
   const setTier = (i: number, patch: Partial<TierInput>) =>
-    set("tiers", rule.tiers.map((t, j) => (j === i ? { ...t, ...patch } : t)));
+    set(
+      "tiers",
+      rule.tiers.map((t, j) => (j === i ? { ...t, ...patch } : t)),
+    );
   const addTarget = (t: TargetInput) => set("targets", [...rule.targets, t]);
-  const tierError = Object.entries(errors).find(([k]) => k.startsWith("tiers."))?.[1] ?? errors.tiers;
+  const tierError =
+    Object.entries(errors).find(([k]) => k.startsWith("tiers."))?.[1] ??
+    errors.tiers;
   const previewPct = previewPercentOff(rule.tiers, previewQty);
 
   return (
-    <s-page heading={data.id ? rule.title || "Pricing rule" : "New pricing rule"}>
+    <s-page
+      heading={data.id ? rule.title || "Pricing rule" : "New pricing rule"}
+    >
       <s-link slot="breadcrumb-actions" href="/app/rules">
         Rules
       </s-link>
       {data.id && (
-        <s-badge slot="accessory" tone={data.status === "ACTIVE" ? "success" : "neutral"}>
+        <s-badge
+          slot="accessory"
+          tone={data.status === "ACTIVE" ? "success" : "neutral"}
+        >
           {data.status.toLowerCase()}
         </s-badge>
       )}
@@ -104,7 +135,10 @@ export default function RuleEditor() {
         </s-banner>
       )}
       {result?.problem && (
-        <s-banner tone={result.problem.status === 409 ? "warning" : "critical"} heading={result.problem.title}>
+        <s-banner
+          tone={result.problem.status === 409 ? "warning" : "critical"}
+          heading={result.problem.title}
+        >
           {result.problem.detail}
         </s-banner>
       )}
@@ -125,10 +159,16 @@ export default function RuleEditor() {
                 label="Who gets these prices"
                 value={rule.eligibility}
                 error={errors.eligibility}
-                onChange={(e) => set("eligibility", e.currentTarget.value as Eligibility)}
+                onChange={(e) =>
+                  set("eligibility", e.currentTarget.value as Eligibility)
+                }
               >
-                <s-option value="B2B_ONLY">Buyers purchasing for a B2B company</s-option>
-                <s-option value="TAGGED_CUSTOMERS">Customers with one of these tags</s-option>
+                <s-option value="B2B_ONLY">
+                  Buyers purchasing for a B2B company
+                </s-option>
+                <s-option value="TAGGED_CUSTOMERS">
+                  Customers with one of these tags
+                </s-option>
                 <s-option value="EVERYONE">Everyone</s-option>
               </s-select>
               {rule.eligibility === "TAGGED_CUSTOMERS" && (
@@ -142,7 +182,11 @@ export default function RuleEditor() {
                     />
                     <s-button
                       onClick={() => {
-                        if (tagDraft.trim()) set("customerTags", [...rule.customerTags, tagDraft.trim()]);
+                        if (tagDraft.trim())
+                          set("customerTags", [
+                            ...rule.customerTags,
+                            tagDraft.trim(),
+                          ]);
                         setTagDraft("");
                       }}
                     >
@@ -154,7 +198,12 @@ export default function RuleEditor() {
                       <s-clickable-chip
                         key={tag}
                         removable
-                        onRemove={() => set("customerTags", rule.customerTags.filter((t) => t !== tag))}
+                        onRemove={() =>
+                          set(
+                            "customerTags",
+                            rule.customerTags.filter((t) => t !== tag),
+                          )
+                        }
                       >
                         {tag}
                       </s-clickable-chip>
@@ -168,18 +217,25 @@ export default function RuleEditor() {
           <s-section heading="Quantity tiers">
             <s-stack gap="base">
               <s-paragraph>
-                Quantities of all products in this rule add up, so a buyer can mix 30 of one blend and 20 of another to
-                reach the 50 tier.
+                Quantities of all products in this rule add up, so a buyer can
+                mix 30 of one blend and 20 of another to reach the 50 tier.
               </s-paragraph>
               {rule.tiers.map((tier, i) => (
-                <s-grid key={i} gridTemplateColumns="1fr 1fr auto" gap="base" alignItems="end">
+                <s-grid
+                  key={i}
+                  gridTemplateColumns="1fr 1fr auto"
+                  gap="base"
+                  alignItems="end"
+                >
                   <s-number-field
                     label="From quantity"
                     min={1}
                     step={1}
                     value={String(tier.minQuantity)}
                     error={errors[`tiers.${i}.minQuantity`]}
-                    onInput={(e) => setTier(i, { minQuantity: Number(e.currentTarget.value) })}
+                    onInput={(e) =>
+                      setTier(i, { minQuantity: Number(e.currentTarget.value) })
+                    }
                   />
                   <s-number-field
                     label="Discount"
@@ -189,14 +245,21 @@ export default function RuleEditor() {
                     step={0.5}
                     value={String(tier.percentOff)}
                     error={errors[`tiers.${i}.percentOff`]}
-                    onInput={(e) => setTier(i, { percentOff: Number(e.currentTarget.value) })}
+                    onInput={(e) =>
+                      setTier(i, { percentOff: Number(e.currentTarget.value) })
+                    }
                   />
                   <s-button
                     variant="tertiary"
                     tone="critical"
                     accessibilityLabel={`Remove tier ${i + 1}`}
                     disabled={rule.tiers.length === 1}
-                    onClick={() => set("tiers", rule.tiers.filter((_, j) => j !== i))}
+                    onClick={() =>
+                      set(
+                        "tiers",
+                        rule.tiers.filter((_, j) => j !== i),
+                      )
+                    }
                   >
                     Remove
                   </s-button>
@@ -206,8 +269,17 @@ export default function RuleEditor() {
               <s-button
                 disabled={rule.tiers.length >= 10}
                 onClick={() => {
-                  const last = rule.tiers.at(-1) ?? { minQuantity: 0, percentOff: 0 };
-                  set("tiers", [...rule.tiers, { minQuantity: last.minQuantity * 2 || 10, percentOff: last.percentOff + 5 }]);
+                  const last = rule.tiers.at(-1) ?? {
+                    minQuantity: 0,
+                    percentOff: 0,
+                  };
+                  set("tiers", [
+                    ...rule.tiers,
+                    {
+                      minQuantity: last.minQuantity * 2 || 10,
+                      percentOff: last.percentOff + 5,
+                    },
+                  ]);
                 }}
               >
                 Add tier
@@ -217,30 +289,45 @@ export default function RuleEditor() {
 
           <s-section heading="Products">
             <s-stack gap="base">
-              <s-paragraph>Leave empty to apply the tiers to every product.</s-paragraph>
+              <s-paragraph>
+                Leave empty to apply the tiers to every product.
+              </s-paragraph>
               <s-grid gridTemplateColumns="1fr 1fr" gap="base">
                 <ResourceSearch
                   kind="products"
                   label="Add products"
                   selectedIds={rule.targets.map((t) => t.gid)}
-                  onPick={(i) => addTarget({ kind: "PRODUCT", gid: i.id, label: i.label })}
+                  onPick={(i) =>
+                    addTarget({ kind: "PRODUCT", gid: i.id, label: i.label })
+                  }
                 />
                 <ResourceSearch
                   kind="collections"
                   label="Add collections"
                   selectedIds={rule.targets.map((t) => t.gid)}
-                  onPick={(i) => addTarget({ kind: "COLLECTION", gid: i.id, label: i.label })}
+                  onPick={(i) =>
+                    addTarget({ kind: "COLLECTION", gid: i.id, label: i.label })
+                  }
                 />
               </s-grid>
-              {errors.targets && <s-text tone="critical">{errors.targets}</s-text>}
+              {errors.targets && (
+                <s-text tone="critical">{errors.targets}</s-text>
+              )}
               <s-stack direction="inline" gap="small-200">
                 {rule.targets.map((t) => (
                   <s-clickable-chip
                     key={t.gid}
                     removable
-                    onRemove={() => set("targets", rule.targets.filter((x) => x.gid !== t.gid))}
+                    onRemove={() =>
+                      set(
+                        "targets",
+                        rule.targets.filter((x) => x.gid !== t.gid),
+                      )
+                    }
                   >
-                    {t.kind === "COLLECTION" ? `Collection: ${t.label}` : t.label}
+                    {t.kind === "COLLECTION"
+                      ? `Collection: ${t.label}`
+                      : t.label}
                   </s-clickable-chip>
                 ))}
               </s-stack>
@@ -258,13 +345,19 @@ export default function RuleEditor() {
             onInput={(e) => setPreviewQty(Number(e.currentTarget.value) || 0)}
           />
           <s-text>
-            {previewPct > 0 ? `${pct(previewPct)} off each unit` : "No tier reached, list price applies"}
+            {previewPct > 0
+              ? `${pct(previewPct)} off each unit`
+              : "No tier reached, list price applies"}
           </s-text>
           <s-stack gap="small-200">
             {[...rule.tiers]
               .sort((a, b) => a.minQuantity - b.minQuantity)
               .map((t) => (
-                <s-stack key={`${t.minQuantity}-${t.percentOff}`} direction="inline" justifyContent="space-between">
+                <s-stack
+                  key={`${t.minQuantity}-${t.percentOff}`}
+                  direction="inline"
+                  justifyContent="space-between"
+                >
                   <s-text>{t.minQuantity}+ units</s-text>
                   <s-text>{pct(t.percentOff)} off</s-text>
                 </s-stack>
@@ -285,14 +378,21 @@ export default function RuleEditor() {
             <s-option value="PAUSED">Paused</s-option>
           </s-select>
           {data.discountId ? (
-            <s-text color="subdued">Shopify discount {data.discountId.split("/").pop()}</s-text>
+            <s-text color="subdued">
+              Shopify discount {data.discountId.split("/").pop()}
+            </s-text>
           ) : (
             <StatusBadge status="DRAFT" />
           )}
         </s-stack>
       </s-section>
 
-      <s-button slot="primary-action" variant="primary" loading={saving || undefined} onClick={() => submitForm("rule-form")}>
+      <s-button
+        slot="primary-action"
+        variant="primary"
+        loading={saving || undefined}
+        onClick={() => submitForm("rule-form")}
+      >
         Save
       </s-button>
       {data.id && (
@@ -308,4 +408,5 @@ export default function RuleEditor() {
   );
 }
 
-export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);
+export const headers: HeadersFunction = (headersArgs) =>
+  boundary.headers(headersArgs);

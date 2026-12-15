@@ -29,7 +29,9 @@ while (!stopping) {
     const ran = await worker.tick(BATCH);
     if (ran === 0) await new Promise((r) => setTimeout(r, POLL_MS));
   } catch (err) {
-    log.error("worker.tick_failed", { error: err instanceof Error ? err.message : String(err) });
+    log.error("worker.tick_failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
     await new Promise((r) => setTimeout(r, POLL_MS * 5));
   }
 }

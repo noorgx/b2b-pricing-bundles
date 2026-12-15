@@ -11,8 +11,16 @@ const base: PricingRuleInput = {
   eligibility: "B2B_ONLY",
   customerTags: [],
   targets: [
-    { kind: "PRODUCT", gid: "gid://shopify/Product/1", label: "House blend 1 kg" },
-    { kind: "COLLECTION", gid: "gid://shopify/Collection/7", label: "Espresso" },
+    {
+      kind: "PRODUCT",
+      gid: "gid://shopify/Product/1",
+      label: "House blend 1 kg",
+    },
+    {
+      kind: "COLLECTION",
+      gid: "gid://shopify/Collection/7",
+      label: "Espresso",
+    },
   ],
   tiers: [
     { minQuantity: 50, percentOff: 12.5 },
@@ -32,8 +40,16 @@ describe("validateRule", () => {
   });
 
   it("needs tags for a tagged rule", () => {
-    expect(validateRule({ ...base, eligibility: "TAGGED_CUSTOMERS" }).customerTags).toBeDefined();
-    expect(validateRule({ ...base, eligibility: "TAGGED_CUSTOMERS", customerTags: [" vip "] })).toEqual({});
+    expect(
+      validateRule({ ...base, eligibility: "TAGGED_CUSTOMERS" }).customerTags,
+    ).toBeDefined();
+    expect(
+      validateRule({
+        ...base,
+        eligibility: "TAGGED_CUSTOMERS",
+        customerTags: [" vip "],
+      }),
+    ).toEqual({});
   });
 
   it("rejects duplicate start quantities", () => {
@@ -59,13 +75,19 @@ describe("validateRule", () => {
   });
 
   it.each([0, -1, 100.5, 3.333])("rejects percent %s", (percentOff) => {
-    expect(validateRule({ ...base, tiers: [{ minQuantity: 1, percentOff }] })["tiers.0.percentOff"]).toBeDefined();
+    expect(
+      validateRule({ ...base, tiers: [{ minQuantity: 1, percentOff }] })[
+        "tiers.0.percentOff"
+      ],
+    ).toBeDefined();
   });
 
   it("rejects ids that are not Shopify product or collection ids", () => {
     const errors = validateRule({
       ...base,
-      targets: [{ kind: "PRODUCT", gid: "gid://shopify/Collection/7", label: "x" }],
+      targets: [
+        { kind: "PRODUCT", gid: "gid://shopify/Collection/7", label: "x" },
+      ],
     });
     expect(errors.targets).toBeDefined();
   });
@@ -73,17 +95,19 @@ describe("validateRule", () => {
 
 describe("toFunctionConfiguration", () => {
   it("splits targets, sorts tiers and drops tags unless the rule uses them", () => {
-    expect(toFunctionConfiguration({ ...base, customerTags: ["vip"] })).toEqual({
-      title: "Wholesale cafes",
-      eligibility: "B2B_ONLY",
-      productIds: ["gid://shopify/Product/1"],
-      collectionIds: ["gid://shopify/Collection/7"],
-      customerTags: [],
-      tiers: [
-        { minQuantity: 10, percentOff: 5 },
-        { minQuantity: 50, percentOff: 12.5 },
-      ],
-    });
+    expect(toFunctionConfiguration({ ...base, customerTags: ["vip"] })).toEqual(
+      {
+        title: "Wholesale cafes",
+        eligibility: "B2B_ONLY",
+        productIds: ["gid://shopify/Product/1"],
+        collectionIds: ["gid://shopify/Collection/7"],
+        customerTags: [],
+        tiers: [
+          { minQuantity: 10, percentOff: 5 },
+          { minQuantity: 50, percentOff: 12.5 },
+        ],
+      },
+    );
   });
 
   it("normalizes tags for tagged rules", () => {

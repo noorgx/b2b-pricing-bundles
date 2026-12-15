@@ -23,7 +23,10 @@ async function run(label: string, faultRate: number) {
     update: { plan: "GROWTH", syncPausedUntil: null },
   });
   await fetch(`${SIM}/_sim/reset`, { method: "POST" });
-  await fetch(`${SIM}/_sim/faults`, { method: "POST", body: JSON.stringify({ rate: faultRate, mode: "502" }) });
+  await fetch(`${SIM}/_sim/faults`, {
+    method: "POST",
+    body: JSON.stringify({ rate: faultRate, mode: "502" }),
+  });
 
   const started = Date.now();
   const saved = await Promise.all(
@@ -32,7 +35,13 @@ async function run(label: string, faultRate: number) {
         title: `Tier ${i}`,
         eligibility: "B2B_ONLY",
         customerTags: [],
-        targets: [{ kind: "COLLECTION", gid: "gid://shopify/Collection/501", label: "Coffee" }],
+        targets: [
+          {
+            kind: "COLLECTION",
+            gid: "gid://shopify/Collection/501",
+            label: "Coffee",
+          },
+        ],
         tiers: [{ minQuantity: 10, percentOff: 5 }],
         status: "ACTIVE",
       }),
@@ -42,7 +51,9 @@ async function run(label: string, faultRate: number) {
   for (let e = 1; e <= EDITS; e++) {
     await Promise.all(
       saved.map(async (r, i) => {
-        const current = await db.pricingRule.findUniqueOrThrow({ where: { id: r.id } });
+        const current = await db.pricingRule.findUniqueOrThrow({
+          where: { id: r.id },
+        });
         await rules.save(
           SHOP,
           "load",
@@ -50,7 +61,13 @@ async function run(label: string, faultRate: number) {
             title: `Tier ${i}`,
             eligibility: "B2B_ONLY",
             customerTags: [],
-            targets: [{ kind: "COLLECTION", gid: "gid://shopify/Collection/501", label: "Coffee" }],
+            targets: [
+              {
+                kind: "COLLECTION",
+                gid: "gid://shopify/Collection/501",
+                label: "Coffee",
+              },
+            ],
             tiers: [{ minQuantity: 10, percentOff: 5 + e }],
             status: "ACTIVE",
           },
@@ -63,26 +80,34 @@ async function run(label: string, faultRate: number) {
 
   // Wait until the outbox is empty
   for (;;) {
-    const open = await db.syncJob.count({ where: { status: { in: ["PENDING", "RUNNING"] } } });
+    const open = await db.syncJob.count({
+      where: { status: { in: ["PENDING", "RUNNING"] } },
+    });
     if (open === 0) break;
     await new Promise((r) => setTimeout(r, 250));
   }
   const elapsed = (Date.now() - started) / 1000;
-  await fetch(`${SIM}/_sim/faults`, { method: "POST", body: JSON.stringify({ rate: 0 }) });
+  await fetch(`${SIM}/_sim/faults`, {
+    method: "POST",
+    body: JSON.stringify({ rate: 0 }),
+  });
 
   const jobs = await db.syncJob.findMany();
   const latencies = jobs
     .filter((j) => j.finishedAt)
     .map((j) => j.finishedAt!.getTime() - j.createdAt.getTime())
     .sort((a, b) => a - b);
-  const q = (p: number) => latencies[Math.min(latencies.length - 1, Math.floor(p * latencies.length))];
+  const q = (p: number) =>
+    latencies[Math.min(latencies.length - 1, Math.floor(p * latencies.length))];
   const state = await (await fetch(`${SIM}/_sim/state`)).json();
 
   // Every rule's Shopify discount must hold the last edit
   const lastPct = 5 + EDITS;
   const stale = state.metafields.filter(
     (m: { key: string; value: string; ownerId: string }) =>
-      m.key === "function-configuration" && m.ownerId.includes("Discount") && JSON.parse(m.value).tiers[0].percentOff !== lastPct,
+      m.key === "function-configuration" &&
+      m.ownerId.includes("Discount") &&
+      JSON.parse(m.value).tiers[0].percentOff !== lastPct,
   ).length;
 
   const result = {

@@ -1,4 +1,8 @@
-import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
+import type {
+  ActionFunctionArgs,
+  HeadersFunction,
+  LoaderFunctionArgs,
+} from "react-router";
 import { Form, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { BILLING_IS_TEST, GROWTH_PLAN, STARTER_PLAN } from "../shopify.server";
@@ -24,7 +28,8 @@ export default function Plan() {
     <s-page heading="Plan">
       {plan === "NONE" && (
         <s-banner tone="info" heading="Choose a plan to start">
-          Both plans start with a 14-day free trial. Shopify bills the plan on your store invoice.
+          Both plans start with a 14-day free trial. Shopify bills the plan on
+          your store invoice.
         </s-banner>
       )}
       <s-grid gridTemplateColumns="1fr 1fr" gap="base">
@@ -36,7 +41,9 @@ export default function Plan() {
               <s-stack gap="base">
                 <s-heading>${p.priceUsd} / 30 days</s-heading>
                 <s-unordered-list>
-                  <s-list-item>{p.activeRules} active pricing rules</s-list-item>
+                  <s-list-item>
+                    {p.activeRules} active pricing rules
+                  </s-list-item>
                   <s-list-item>{p.activeBundles} active bundles</s-list-item>
                   <s-list-item>B2B, tag and quantity tier pricing</s-list-item>
                 </s-unordered-list>
@@ -45,8 +52,13 @@ export default function Plan() {
                 ) : (
                   <Form method="post">
                     <input type="hidden" name="plan" value={key} />
-                    <s-button type="submit" variant={key === "GROWTH" ? "primary" : "secondary"}>
-                      {plan === "NONE" ? `Start ${p.name} trial` : `Switch to ${p.name}`}
+                    <s-button
+                      type="submit"
+                      variant={key === "GROWTH" ? "primary" : "secondary"}
+                    >
+                      {plan === "NONE"
+                        ? `Start ${p.name} trial`
+                        : `Switch to ${p.name}`}
                     </s-button>
                   </Form>
                 )}
@@ -59,4 +71,5 @@ export default function Plan() {
   );
 }
 
-export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);
+export const headers: HeadersFunction = (headersArgs) =>
+  boundary.headers(headersArgs);

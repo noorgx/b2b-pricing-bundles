@@ -1,6 +1,17 @@
 import { useState } from "react";
-import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Form, redirect, useActionData, useLoaderData, useNavigation, useSearchParams } from "react-router";
+import type {
+  ActionFunctionArgs,
+  HeadersFunction,
+  LoaderFunctionArgs,
+} from "react-router";
+import {
+  Form,
+  redirect,
+  useActionData,
+  useLoaderData,
+  useNavigation,
+  useSearchParams,
+} from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import prisma from "../db.server";
 import { ResourceSearch } from "../components/ResourceSearch";
@@ -12,9 +23,20 @@ import { formJson, requirePlan } from "../server/context.server";
 import { toProblem } from "../server/errors";
 
 type Status = "DRAFT" | "ACTIVE";
-type Payload = BundleInput & { parentLabel: string; status: Status; version?: number };
+type Payload = BundleInput & {
+  parentLabel: string;
+  status: Status;
+  version?: number;
+};
 
-const BLANK: Payload = { title: "", parentVariantId: "", parentLabel: "", percentOff: 0, components: [], status: "DRAFT" };
+const BLANK: Payload = {
+  title: "",
+  parentVariantId: "",
+  parentLabel: "",
+  percentOff: 0,
+  components: [],
+  status: "DRAFT",
+};
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { shop } = await requirePlan(request);
@@ -28,7 +50,11 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       parentVariantId: b.parentVariantId,
       parentLabel: b.title,
       percentOff: Number(b.percentOff),
-      components: b.components.map((c) => ({ variantId: c.variantId, label: c.label, quantity: c.quantity })),
+      components: b.components.map((c) => ({
+        variantId: c.variantId,
+        label: c.label,
+        quantity: c.quantity,
+      })),
       status: (b.status === "ACTIVE" ? "ACTIVE" : "DRAFT") as Status,
       version: b.version,
     },
@@ -53,7 +79,10 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       status: payload.status,
     };
     const version = payload.version;
-    const existing = params.id === "new" ? undefined : { id: params.id!, version: version ?? 0 };
+    const existing =
+      params.id === "new"
+        ? undefined
+        : { id: params.id!, version: version ?? 0 };
     const saved = await service.save(shop, actor, input, existing);
     return redirect(`/app/bundles/${saved.id}?saved=1`);
   } catch (err) {
@@ -70,7 +99,8 @@ export default function BundleEditor() {
   const [params] = useSearchParams();
   const [bundle, setBundle] = useState<Payload>(data.bundle);
   const errors: FieldErrors = result?.problem.errors ?? {};
-  const set = <K extends keyof Payload>(key: K, value: Payload[K]) => setBundle((b) => ({ ...b, [key]: value }));
+  const set = <K extends keyof Payload>(key: K, value: Payload[K]) =>
+    setBundle((b) => ({ ...b, [key]: value }));
 
   return (
     <s-page heading={data.id ? bundle.title : "New bundle"}>
@@ -79,7 +109,8 @@ export default function BundleEditor() {
       </s-link>
       {data.broken && (
         <s-banner tone="critical" heading="This bundle stopped working">
-          A product it uses was deleted in Shopify. Replace the missing item and save to turn it back on.
+          A product it uses was deleted in Shopify. Replace the missing item and
+          save to turn it back on.
         </s-banner>
       )}
       {params.get("saved") && !result && (
@@ -88,7 +119,10 @@ export default function BundleEditor() {
         </s-banner>
       )}
       {result?.problem && (
-        <s-banner tone={result.problem.status === 409 ? "warning" : "critical"} heading={result.problem.title}>
+        <s-banner
+          tone={result.problem.status === 409 ? "warning" : "critical"}
+          heading={result.problem.title}
+        >
           {result.problem.detail}
         </s-banner>
       )}
@@ -107,7 +141,16 @@ export default function BundleEditor() {
               {bundle.parentVariantId ? (
                 <s-stack direction="inline" gap="small-200" alignItems="center">
                   <s-text>Sold as: {bundle.parentLabel}</s-text>
-                  <s-button variant="tertiary" onClick={() => setBundle((b) => ({ ...b, parentVariantId: "", parentLabel: "" }))}>
+                  <s-button
+                    variant="tertiary"
+                    onClick={() =>
+                      setBundle((b) => ({
+                        ...b,
+                        parentVariantId: "",
+                        parentLabel: "",
+                      }))
+                    }
+                  >
                     Change
                   </s-button>
                 </s-stack>
@@ -117,11 +160,18 @@ export default function BundleEditor() {
                   label="The product variant buyers add to the cart"
                   selectedIds={bundle.components.map((c) => c.variantId)}
                   onPick={(i) =>
-                    setBundle((b) => ({ ...b, parentVariantId: i.id, parentLabel: i.label, title: b.title || i.label }))
+                    setBundle((b) => ({
+                      ...b,
+                      parentVariantId: i.id,
+                      parentLabel: i.label,
+                      title: b.title || i.label,
+                    }))
                   }
                 />
               )}
-              {errors.parentVariantId && <s-text tone="critical">{errors.parentVariantId}</s-text>}
+              {errors.parentVariantId && (
+                <s-text tone="critical">{errors.parentVariantId}</s-text>
+              )}
               <s-number-field
                 label="Bundle discount"
                 details="Taken off the component prices when the bundle is expanded or merged"
@@ -131,7 +181,9 @@ export default function BundleEditor() {
                 step={1}
                 value={String(bundle.percentOff)}
                 error={errors.percentOff}
-                onInput={(e) => set("percentOff", Number(e.currentTarget.value))}
+                onInput={(e) =>
+                  set("percentOff", Number(e.currentTarget.value))
+                }
               />
             </s-stack>
           </s-section>
@@ -139,19 +191,29 @@ export default function BundleEditor() {
           <s-section heading="Components">
             <s-stack gap="base">
               {bundle.components.map((c, i) => (
-                <s-grid key={c.variantId} gridTemplateColumns="1fr 140px auto" gap="base" alignItems="end">
+                <s-grid
+                  key={c.variantId}
+                  gridTemplateColumns="1fr 140px auto"
+                  gap="base"
+                  alignItems="end"
+                >
                   <s-text>{c.label}</s-text>
                   <s-number-field
                     label="Quantity"
                     min={1}
                     max={2000}
                     value={String(c.quantity)}
-                    error={errors[`components.${i}.quantity`] ?? errors[`components.${i}.variantId`]}
+                    error={
+                      errors[`components.${i}.quantity`] ??
+                      errors[`components.${i}.variantId`]
+                    }
                     onInput={(e) =>
                       set(
                         "components",
                         bundle.components.map((x, j) =>
-                          j === i ? { ...x, quantity: Number(e.currentTarget.value) } : x,
+                          j === i
+                            ? { ...x, quantity: Number(e.currentTarget.value) }
+                            : x,
                         ),
                       )
                     }
@@ -159,18 +221,33 @@ export default function BundleEditor() {
                   <s-button
                     variant="tertiary"
                     tone="critical"
-                    onClick={() => set("components", bundle.components.filter((_, j) => j !== i))}
+                    onClick={() =>
+                      set(
+                        "components",
+                        bundle.components.filter((_, j) => j !== i),
+                      )
+                    }
                   >
                     Remove
                   </s-button>
                 </s-grid>
               ))}
-              {errors.components && <s-text tone="critical">{errors.components}</s-text>}
+              {errors.components && (
+                <s-text tone="critical">{errors.components}</s-text>
+              )}
               <ResourceSearch
                 kind="variants"
                 label="Add a component"
-                selectedIds={[bundle.parentVariantId, ...bundle.components.map((c) => c.variantId)]}
-                onPick={(i) => set("components", [...bundle.components, { variantId: i.id, label: i.label, quantity: 1 }])}
+                selectedIds={[
+                  bundle.parentVariantId,
+                  ...bundle.components.map((c) => c.variantId),
+                ]}
+                onPick={(i) =>
+                  set("components", [
+                    ...bundle.components,
+                    { variantId: i.id, label: i.label, quantity: 1 },
+                  ])
+                }
               />
             </s-stack>
           </s-section>
@@ -178,15 +255,24 @@ export default function BundleEditor() {
       </Form>
 
       <s-section slot="aside" heading="Status">
-        <s-select label="Status" value={bundle.status} onChange={(e) => set("status", e.currentTarget.value as Status)}>
+        <s-select
+          label="Status"
+          value={bundle.status}
+          onChange={(e) => set("status", e.currentTarget.value as Status)}
+        >
           <s-option value="DRAFT">Draft</s-option>
           <s-option value="ACTIVE">Active at checkout</s-option>
         </s-select>
       </s-section>
       <s-section slot="aside" heading="At checkout">
         <s-unordered-list>
-          <s-list-item>Bundle product in the cart: expanded into the components above.</s-list-item>
-          <s-list-item>Components added from the bundle block on the product page: merged into one bundle line.</s-list-item>
+          <s-list-item>
+            Bundle product in the cart: expanded into the components above.
+          </s-list-item>
+          <s-list-item>
+            Components added from the bundle block on the product page: merged
+            into one bundle line.
+          </s-list-item>
         </s-unordered-list>
       </s-section>
 
@@ -211,4 +297,5 @@ export default function BundleEditor() {
   );
 }
 
-export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);
+export const headers: HeadersFunction = (headersArgs) =>
+  boundary.headers(headersArgs);

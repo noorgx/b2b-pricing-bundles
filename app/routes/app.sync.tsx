@@ -1,4 +1,8 @@
-import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
+import type {
+  ActionFunctionArgs,
+  HeadersFunction,
+  LoaderFunctionArgs,
+} from "react-router";
 import { Form, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import prisma from "../db.server";
@@ -22,17 +26,29 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     take: 50,
   });
   const rules = await prisma.pricingRule.findMany({
-    where: { shopDomain: shop, id: { in: jobs.filter((j) => j.kind === "RULE_SYNC").map((j) => j.aggregateId) } },
+    where: {
+      shopDomain: shop,
+      id: {
+        in: jobs
+          .filter((j) => j.kind === "RULE_SYNC")
+          .map((j) => j.aggregateId),
+      },
+    },
     select: { id: true, title: true },
   });
   return {
     jobs: jobs.map((j) => ({
       id: j.id,
       kind: j.kind,
-      what: j.kind === "RULE_SYNC" ? (rules.find((r) => r.id === j.aggregateId)?.title ?? "Deleted rule") : KIND_LABEL[j.kind],
+      what:
+        j.kind === "RULE_SYNC"
+          ? (rules.find((r) => r.id === j.aggregateId)?.title ?? "Deleted rule")
+          : KIND_LABEL[j.kind],
       status: j.status,
       attempts: j.attempts,
-      lastError: j.lastError?.startsWith("superseded") ? "Covered by a newer sync" : j.lastError,
+      lastError: j.lastError?.startsWith("superseded")
+        ? "Covered by a newer sync"
+        : j.lastError,
       createdAt: j.createdAt.toISOString(),
       runAfter: j.runAfter.toISOString(),
     })),
@@ -95,13 +111,15 @@ export default function Sync() {
       </s-section>
       <s-section slot="aside" heading="How syncing works">
         <s-paragraph>
-          Every change is saved with a sync job in one step. A worker sends it to Shopify, retrying with growing waits
-          when Shopify is busy. After 8 failed tries, or when Shopify rejects the change, it stops here so you can
-          retry.
+          Every change is saved with a sync job in one step. A worker sends it
+          to Shopify, retrying with growing waits when Shopify is busy. After 8
+          failed tries, or when Shopify rejects the change, it stops here so you
+          can retry.
         </s-paragraph>
       </s-section>
     </s-page>
   );
 }
 
-export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);
+export const headers: HeadersFunction = (headersArgs) =>
+  boundary.headers(headersArgs);
