@@ -294,7 +294,7 @@ const root = {
   metafieldsSet: ({ metafields }) => {
     const userErrors = [];
     metafields.forEach((mf, i) => {
-      const owned = state.discounts.has(mf.ownerId) || state.cartTransforms.some((c) => c.id === mf.ownerId) ||
+      const owned = ["gid://shopify/AppInstallation/1", "gid://shopify/Shop/1"].includes(mf.ownerId) || state.discounts.has(mf.ownerId) || state.cartTransforms.some((c) => c.id === mf.ownerId) ||
         state.products.some((p) => p.id === mf.ownerId) || state.variants.some((v) => v.id === mf.ownerId);
       if (!owned) userErrors.push(userError(["metafields", String(i), "ownerId"], "Owner does not exist", "INVALID_VALUE"));
       const existing = state.metafields.get(`${mf.ownerId}|${mf.namespace ?? "$app"}|${mf.key}`);

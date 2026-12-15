@@ -3,6 +3,7 @@
 import type { BundleConfiguration } from "../../domain/bundle";
 import type { FunctionConfiguration } from "../../domain/pricing-rule";
 import {
+  APP_INSTALLATION,
   CART_TRANSFORMS,
   CART_TRANSFORM_CREATE,
   DISCOUNT_ACTIVATE,
@@ -58,6 +59,11 @@ export interface AdminGateway {
   ensureCartTransform(): Promise<{ id: string; compareDigest: string | null }>;
   setBundleConfiguration(cartTransformId: string, config: BundleConfiguration, compareDigest: string | null): Promise<void>;
   search(kind: "products" | "collections" | "variants", query: string): Promise<PickerItem[]>;
+  /**
+   * Storefront and checkout summary. Theme blocks read app.metafields.pricing.<key> (app installation);
+   * the checkout extension reads $app:<key> on the shop.
+   */
+  setStorefrontSummary(key: "tiers" | "bundles", value: unknown): Promise<void>;
   /** Which of these ids still exist in the shop. */
   existingIds(ids: string[]): Promise<Set<string>>;
 }
@@ -187,6 +193,18 @@ export function createAdminGateway(graphql: GraphqlFn): AdminGateway {
         ],
       });
       check(data.metafieldsSet.userErrors, "Save bundle configuration");
+    },
+
+    async setStorefrontSummary(key, value) {
+      const owners = await call<{ currentAppInstallation: { id: string }; shop: { id: string } }>(APP_INSTALLATION);
+      const json = JSON.stringify(value);
+      const data = await call<{ metafieldsSet: { userErrors: UserErrors } }>(METAFIELDS_SET, {
+        metafields: [
+          { ownerId: owners.currentAppInstallation.id, namespace: "pricing", key, type: "json", value: json },
+          { ownerId: owners.shop.id, namespace: CONFIG_NAMESPACE, key, type: "json", value: json },
+        ],
+      });
+      check(data.metafieldsSet.userErrors, `Save storefront ${key}`);
     },
 
     async existingIds(ids) {

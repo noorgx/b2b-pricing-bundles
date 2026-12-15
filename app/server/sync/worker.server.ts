@@ -71,6 +71,19 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
     await gateway.setDiscountActive(discountId, rule.status === "ACTIVE");
   }
 
+  /** What the theme block and checkout extension show: every active rule of the shop. */
+  async function publishTierSummary(shopDomain: string, gateway: AdminGateway) {
+    const active = await db.pricingRule.findMany({
+      where: { shopDomain, status: "ACTIVE", deletedAt: null },
+      include: { tiers: true, targets: true, tags: true },
+      orderBy: { title: "asc" },
+    });
+    await gateway.setStorefrontSummary(
+      "tiers",
+      active.map((r) => toFunctionConfiguration(toRuleInput(r))),
+    );
+  }
+
   async function syncBundles(job: SyncJob, gateway: AdminGateway) {
     // Every sync queued before we read the bundles is covered by this run.
     const readAt = new Date();
@@ -92,6 +105,15 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
     );
     const transform = await gateway.ensureCartTransform();
     await gateway.setBundleConfiguration(transform.id, config, transform.compareDigest);
+    await gateway.setStorefrontSummary(
+      "bundles",
+      bundles.map((b) => ({
+        parentVariantId: b.parentVariantId,
+        title: b.title,
+        percentOff: Number(b.percentOff),
+        components: b.components.map((c) => ({ variantId: c.variantId, label: c.label, quantity: c.quantity })),
+      })),
+    );
     await db.shop.update({ where: { domain: job.shopDomain }, data: { cartTransformId: transform.id } });
   }
 
@@ -112,7 +134,10 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
     const started = performance.now();
     try {
       const gateway = await gatewayFor(job.shopDomain);
-      if (job.kind === "RULE_SYNC") await syncRule(job, gateway);
+      if (job.kind === "RULE_SYNC") {
+        await syncRule(job, gateway);
+        await publishTierSummary(job.shopDomain, gateway);
+      }
       else if (job.kind === "BUNDLE_SYNC" || job.kind === "CART_TRANSFORM_ENSURE") await syncBundles(job, gateway);
       else if (job.kind === "VARIANT_DELETED") await checkDeletedVariants(job, gateway);
       await db.syncJob.update({

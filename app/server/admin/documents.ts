@@ -158,6 +158,17 @@ export const NODES_EXIST = `#graphql
   }
 `;
 
+export const APP_INSTALLATION = `#graphql
+  query SummaryOwners {
+    currentAppInstallation {
+      id
+    }
+    shop {
+      id
+    }
+  }
+`;
+
 export const SHOP_INFO = `#graphql
   query ShopInfo {
     shop {
@@ -181,5 +192,6 @@ export const ALL_DOCUMENTS = {
   SEARCH_COLLECTIONS,
   SEARCH_VARIANTS,
   NODES_EXIST,
+  APP_INSTALLATION,
   SHOP_INFO,
 };
