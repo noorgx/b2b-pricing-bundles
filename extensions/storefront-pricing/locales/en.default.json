@@ -1,0 +1,4 @@
+{
+  "volume": { "heading": "Volume pricing", "units": "{{ count }}+ units", "off": "{{ percent }}% off", "b2b_only": "For business accounts" },
+  "bundle": { "add": "Add the bundle", "adding": "Adding...", "save": "Save {{ percent }}%", "error": "Could not add the bundle. Try again." }
+}

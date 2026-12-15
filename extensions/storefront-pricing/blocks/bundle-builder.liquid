@@ -1,0 +1,41 @@
+{%- comment -%}
+  Adds every component of a bundle with the hidden line property _bundle_id.
+  The bundle-transform function merges those lines into one discounted bundle line.
+{%- endcomment -%}
+{%- liquid
+  assign bundles = app.metafields.pricing.bundles.value
+  assign wanted = 'gid://shopify/ProductVariant/' | append: block.settings.bundle_variant_id
+  assign bundle = nil
+  for b in bundles
+    if b.parentVariantId == wanted or b.parentVariantId == block.settings.bundle_variant_id
+      assign bundle = b
+    endif
+  endfor
+-%}
+{%- if bundle -%}
+  <div class="b2b-bundle" {{ block.shopify_attributes }} data-bundle-id="{{ bundle.parentVariantId }}">
+    <p class="b2b-bundle__title">{{ bundle.title }}</p>
+    <ul class="b2b-bundle__items">
+      {%- for c in bundle.components -%}
+        <li data-variant="{{ c.variantId | split: '/' | last }}" data-quantity="{{ c.quantity }}">{{ c.quantity }} x {{ c.label }}</li>
+      {%- endfor -%}
+    </ul>
+    <button type="button" class="b2b-bundle__add button" data-label="{{ 'bundle.add' | t }}" data-adding="{{ 'bundle.adding' | t }}">
+      {{ 'bundle.add' | t }}
+      {%- if bundle.percentOff > 0 %} &middot; {{ 'bundle.save' | t: percent: bundle.percentOff }}{% endif -%}
+    </button>
+    <p class="b2b-bundle__error" role="alert" hidden>{{ 'bundle.error' | t }}</p>
+  </div>
+  <script src="{{ 'bundle-builder.js' | asset_url }}" defer></script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Bundle builder",
+  "target": "content",
+  "stylesheet": "storefront-pricing.css",
+  "settings": [
+    { "type": "text", "id": "bundle_variant_id", "label": "Bundle variant ID", "info": "The variant set up as a bundle in the app" }
+  ]
+}
+{% endschema %}

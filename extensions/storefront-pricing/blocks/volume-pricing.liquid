@@ -1,0 +1,68 @@
+{%- comment -%}
+  Volume price table for the current product. Reads the app-owned summary the
+  worker publishes (app.metafields.pricing.tiers), the same rules the Rust
+  discount function applies at checkout.
+{%- endcomment -%}
+{%- liquid
+  assign rules = app.metafields.pricing.tiers.value
+  assign product_gid = 'gid://shopify/Product/' | append: product.id
+  assign shown = false
+-%}
+{%- if rules != blank -%}
+  {%- for rule in rules -%}
+    {%- liquid
+      assign applies = false
+      if rule.productIds.size == 0 and rule.collectionIds.size == 0
+        assign applies = true
+      endif
+      if rule.productIds contains product_gid
+        assign applies = true
+      endif
+      for collection in product.collections
+        assign collection_gid = 'gid://shopify/Collection/' | append: collection.id
+        if rule.collectionIds contains collection_gid
+          assign applies = true
+        endif
+      endfor
+      if rule.eligibility == 'B2B_ONLY' and customer.b2b? != true
+        assign applies = false
+      endif
+    -%}
+    {%- if applies and shown == false -%}
+      {%- assign shown = true -%}
+      <div class="b2b-volume" {{ block.shopify_attributes }}>
+        <p class="b2b-volume__heading">{{ block.settings.heading | default: 'volume.heading' | t }}</p>
+        <table class="b2b-volume__table">
+          <tbody>
+            {%- for tier in rule.tiers -%}
+              <tr>
+                <td>{{ 'volume.units' | t: count: tier.minQuantity }}</td>
+                <td>{{ 'volume.off' | t: percent: tier.percentOff }}</td>
+                {%- if block.settings.show_unit_price -%}
+                  {%- assign factor = 100 | minus: tier.percentOff | divided_by: 100.0 -%}
+                  <td>{{ product.selected_or_first_available_variant.price | times: factor | money }}</td>
+                {%- endif -%}
+              </tr>
+            {%- endfor -%}
+          </tbody>
+        </table>
+        {%- if rule.eligibility == 'B2B_ONLY' -%}
+          <p class="b2b-volume__note">{{ 'volume.b2b_only' | t }}</p>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+  {%- endfor -%}
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Volume pricing",
+  "target": "content",
+  "enabled_on": { "templates": ["product"] },
+  "stylesheet": "storefront-pricing.css",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Heading" },
+    { "type": "checkbox", "id": "show_unit_price", "label": "Show price per unit", "default": true }
+  ]
+}
+{% endschema %}

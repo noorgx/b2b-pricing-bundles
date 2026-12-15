@@ -1,0 +1,8 @@
+.b2b-volume, .b2b-bundle { margin: 1rem 0; padding: 1rem; border: 1px solid rgba(var(--color-foreground, 0, 0, 0), 0.15); border-radius: 8px; }
+.b2b-volume__heading, .b2b-bundle__title { margin: 0 0 0.5rem; font-weight: 600; }
+.b2b-volume__table { width: 100%; border-collapse: collapse; }
+.b2b-volume__table td { padding: 0.35rem 0; border-top: 1px solid rgba(var(--color-foreground, 0, 0, 0), 0.08); }
+.b2b-volume__table td:last-child { text-align: right; }
+.b2b-volume__note { margin: 0.5rem 0 0; font-size: 0.85em; opacity: 0.75; }
+.b2b-bundle__items { margin: 0 0 0.75rem; padding-left: 1.1rem; }
+.b2b-bundle__error { color: #b42318; margin: 0.5rem 0 0; }
