@@ -1,0 +1,25 @@
+api_version = "2026-10"
+
+[[extensions]]
+name = "t:name"
+handle = "tier-discount"
+type = "function"
+description = "t:description"
+
+  [[extensions.targeting]]
+  target = "cart.lines.discounts.generate.run"
+  input_query = "src/cart_lines_discounts_generate_run.graphql"
+  export = "cart_lines_discounts_generate_run"
+
+  [extensions.input.variables]
+  namespace = "$app"
+  key = "function-configuration"
+
+  [extensions.build]
+  command = "cargo build --target=wasm32-unknown-unknown --release"
+  path = "target/wasm32-unknown-unknown/release/tier-discount.wasm"
+  watch = ["src/**/*.rs", "src/**/*.graphql"]
+
+  [extensions.ui.paths]
+  create = "/app/rules/new"
+  details = "/app/rules/:functionId/:id"

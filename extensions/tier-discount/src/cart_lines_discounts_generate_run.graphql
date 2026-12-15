@@ -1,0 +1,34 @@
+query Input($customerTags: [String!], $collectionIds: [ID!]) {
+  cart {
+    buyerIdentity {
+      purchasingCompany {
+        company {
+          id
+        }
+      }
+      customer {
+        hasAnyTag(tags: $customerTags)
+      }
+    }
+    lines {
+      id
+      quantity
+      merchandise {
+        __typename
+        ... on ProductVariant {
+          id
+          product {
+            id
+            inAnyCollection(ids: $collectionIds)
+          }
+        }
+      }
+    }
+  }
+  discount {
+    discountClasses
+    configuration: metafield(namespace: "$app", key: "function-configuration") {
+      jsonValue
+    }
+  }
+}

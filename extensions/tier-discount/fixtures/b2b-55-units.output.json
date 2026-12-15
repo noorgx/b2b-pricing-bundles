@@ -1,0 +1,31 @@
+{
+  "operations": [
+    {
+      "productDiscountsAdd": {
+        "candidates": [
+          {
+            "message": "Wholesale: 50+ units, 12.5% off",
+            "targets": [
+              {
+                "cartLine": {
+                  "id": "gid://shopify/CartLine/1"
+                }
+              },
+              {
+                "cartLine": {
+                  "id": "gid://shopify/CartLine/2"
+                }
+              }
+            ],
+            "value": {
+              "percentage": {
+                "value": "12.5"
+              }
+            }
+          }
+        ],
+        "selectionStrategy": "FIRST"
+      }
+    }
+  ]
+}

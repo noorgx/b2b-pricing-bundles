@@ -1,0 +1,59 @@
+{
+  "cart": {
+    "buyerIdentity": {
+      "purchasingCompany": {
+        "company": {
+          "id": "gid://shopify/Company/1"
+        }
+      },
+      "customer": {
+        "hasAnyTag": false
+      }
+    },
+    "lines": [
+      {
+        "id": "gid://shopify/CartLine/1",
+        "quantity": 9,
+        "merchandise": {
+          "__typename": "ProductVariant",
+          "id": "gid://shopify/ProductVariant/10",
+          "product": {
+            "id": "gid://shopify/Product/1",
+            "inAnyCollection": false
+          }
+        }
+      }
+    ]
+  },
+  "discount": {
+    "discountClasses": [
+      "PRODUCT"
+    ],
+    "configuration": {
+      "jsonValue": {
+        "title": "Wholesale",
+        "eligibility": "B2B_ONLY",
+        "productIds": [
+          "gid://shopify/Product/1",
+          "gid://shopify/Product/2"
+        ],
+        "collectionIds": [],
+        "customerTags": [],
+        "tiers": [
+          {
+            "minQuantity": 10,
+            "percentOff": 5
+          },
+          {
+            "minQuantity": 50,
+            "percentOff": 12.5
+          },
+          {
+            "minQuantity": 100,
+            "percentOff": 20
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "cart": {
+    "buyerIdentity": {
+      "purchasingCompany": {
+        "company": {
+          "id": "gid://shopify/Company/1"
+        }
+      },
+      "customer": {
+        "hasAnyTag": false
+      }
+    },
+    "lines": [
+      {
+        "id": "gid://shopify/CartLine/1",
+        "quantity": 200,
+        "merchandise": {
+          "__typename": "ProductVariant",
+          "id": "gid://shopify/ProductVariant/10",
+          "product": {
+            "id": "gid://shopify/Product/1",
+            "inAnyCollection": false
+          }
+        }
+      }
+    ]
+  },
+  "discount": {
+    "discountClasses": [
+      "PRODUCT"
+    ],
+    "configuration": null
+  }
+}
