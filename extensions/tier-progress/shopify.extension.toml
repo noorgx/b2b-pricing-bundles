@@ -1,0 +1,19 @@
+api_version = "2026-10"
+
+[[extensions]]
+name = "t:name"
+handle = "tier-progress"
+type = "ui_extension"
+
+  [[extensions.targeting]]
+  target = "purchase.checkout.block.render"
+  module = "./src/Checkout.jsx"
+
+  # Published by the app's worker: every active pricing rule of the shop.
+  [[extensions.metafields]]
+  namespace = "$app"
+  key = "tiers"
+  owner_type = "SHOP"
+
+[extensions.capabilities]
+api_access = false

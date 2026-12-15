@@ -1,0 +1,6 @@
+{
+  "name": "Volume price progress",
+  "next": "Add {{count}} more for {{percent}}% off",
+  "reached": "{{percent}}% volume price applied",
+  "top": "Best volume price applied: {{percent}}% off"
+}
