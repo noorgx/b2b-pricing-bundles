@@ -91,7 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: docker build -t b2b-app .
-      - uses: aquasecurity/trivy-action@0.33.1
+      - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: b2b-app
           severity: CRITICAL,HIGH
