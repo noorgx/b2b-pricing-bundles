@@ -108,13 +108,7 @@ export function createAdminGateway(graphql: GraphqlFn): AdminGateway {
     if (body.errors) {
       const errors = typeof body.errors === "string" ? [{ message: body.errors }] : body.errors;
       if (errors.some((e) => "extensions" in e && e.extensions?.code === "THROTTLED")) {
-        const cost = body.extensions?.cost as
-          | { requestedQueryCost?: number; throttleStatus?: { currentlyAvailable: number; restoreRate: number } }
-          | undefined;
-        const status = cost?.throttleStatus;
-        const missing = Math.max((cost?.requestedQueryCost ?? 10) - (status?.currentlyAvailable ?? 0), 1);
-        // Time for the bucket to hold this request again
-        throw new ThrottledAdminError(status ? Math.ceil((missing / Math.max(status.restoreRate, 0.001)) * 1000) : 1000);
+        throw new ThrottledAdminError(refillMs(body.extensions?.cost));
       }
       throw new PermanentAdminError(errors.map((e) => e.message).join("; "));
     }
@@ -258,10 +252,43 @@ function retryAfter(response: Response): number | undefined {
   return Number.isFinite(value) && value > 0 ? value * 1000 : undefined;
 }
 
-function classifyThrown(err: unknown): Error {
+type CostExtension = {
+  requestedQueryCost?: number;
+  throttleStatus?: { currentlyAvailable: number; restoreRate: number };
+};
+
+/** Time until the bucket holds the request again. */
+function refillMs(cost: CostExtension | undefined): number {
+  const status = cost?.throttleStatus;
+  if (!status) return 1000;
+  const missing = Math.max((cost?.requestedQueryCost ?? 10) - status.currentlyAvailable, 1);
+  return Math.ceil((missing / Math.max(status.restoreRate, 0.001)) * 1000);
+}
+
+/**
+ * The Shopify library throws instead of returning: GraphqlQueryError (body.errors.graphQLErrors)
+ * for GraphQL errors, HttpResponseError (response.code) for non-2xx answers.
+ */
+export function classifyThrown(err: unknown): Error {
   if (err instanceof RetryableAdminError || err instanceof PermanentAdminError) return err;
-  // The Shopify client throws HttpResponseError for non-2xx answers.
-  const status = (err as { response?: { code?: number } })?.response?.code;
+  const e = err as {
+    body?: { errors?: { graphQLErrors?: { message: string; extensions?: { code?: string } }[] }; extensions?: { cost?: CostExtension } };
+    response?: { code?: number; retryAfter?: string | number };
+    message?: string;
+  };
+  const graphQLErrors = e?.body?.errors?.graphQLErrors;
+  if (graphQLErrors?.length) {
+    if (graphQLErrors.some((g) => g.extensions?.code === "THROTTLED")) {
+      return new ThrottledAdminError(refillMs(e.body?.extensions?.cost));
+    }
+    // A query Shopify cannot run (unknown field, bad argument): retrying will not help.
+    return new PermanentAdminError(graphQLErrors.map((g) => g.message).join("; "));
+  }
+  const status = e?.response?.code;
+  if (status === 429) {
+    const seconds = Number(e.response?.retryAfter);
+    return new ThrottledAdminError(Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 1000);
+  }
   if (status === 401 || status === 403) return new PermanentAdminError(`Admin API HTTP ${status}`);
   return new RetryableAdminError(err instanceof Error ? err.message : String(err));
 }
