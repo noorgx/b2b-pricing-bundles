@@ -1,0 +1,47 @@
+{
+  "cart": {
+    "lines": [
+      {
+        "id": "gid://shopify/CartLine/1",
+        "quantity": 4,
+        "bundleId": null,
+        "merchandise": {
+          "__typename": "ProductVariant",
+          "id": "gid://shopify/ProductVariant/101"
+        }
+      },
+      {
+        "id": "gid://shopify/CartLine/2",
+        "quantity": 2,
+        "bundleId": null,
+        "merchandise": {
+          "__typename": "ProductVariant",
+          "id": "gid://shopify/ProductVariant/102"
+        }
+      }
+    ]
+  },
+  "cartTransform": {
+    "configuration": {
+      "jsonValue": {
+        "bundles": [
+          {
+            "parentVariantId": "gid://shopify/ProductVariant/900",
+            "title": "Espresso starter kit",
+            "percentOff": 10,
+            "components": [
+              {
+                "variantId": "gid://shopify/ProductVariant/101",
+                "quantity": 2
+              },
+              {
+                "variantId": "gid://shopify/ProductVariant/102",
+                "quantity": 1
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

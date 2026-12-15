@@ -1,0 +1,25 @@
+{
+  "operations": [
+    {
+      "linesMerge": {
+        "cartLines": [
+          {
+            "cartLineId": "gid://shopify/CartLine/1",
+            "quantity": 4
+          },
+          {
+            "cartLineId": "gid://shopify/CartLine/2",
+            "quantity": 2
+          }
+        ],
+        "parentVariantId": "gid://shopify/ProductVariant/900",
+        "price": {
+          "percentageDecrease": {
+            "value": "10.0"
+          }
+        },
+        "title": "Espresso starter kit"
+      }
+    }
+  ]
+}

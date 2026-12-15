@@ -1,0 +1,18 @@
+{
+  "cart": {
+    "lines": [
+      {
+        "id": "gid://shopify/CartLine/1",
+        "quantity": 2,
+        "bundleId": null,
+        "merchandise": {
+          "__typename": "ProductVariant",
+          "id": "gid://shopify/ProductVariant/900"
+        }
+      }
+    ]
+  },
+  "cartTransform": {
+    "configuration": null
+  }
+}
