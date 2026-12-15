@@ -1,34 +1,214 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
 }
 
-// Note that some adapters may set a maximum length for the String type by default, please ensure your strings are long
-// enough when changing adapters.
-// See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
 datasource db {
-  provider = "sqlite"
-  url      = "file:dev.sqlite"
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
+// Shopify session storage (shape required by @shopify/shopify-app-session-storage-prisma)
 model Session {
-  id            String    @id
-  shop          String
-  state         String
-  isOnline      Boolean   @default(false)
-  scope         String?
-  expires       DateTime?
-  accessToken   String
-  userId        BigInt?
-  firstName     String?
-  lastName      String?
-  email         String?
-  accountOwner  Boolean   @default(false)
-  locale        String?
-  collaborator  Boolean?  @default(false)
-  emailVerified Boolean?  @default(false)
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime? @db.Timestamptz(3)
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
   refreshToken        String?
-  refreshTokenExpires DateTime?
+  refreshTokenExpires DateTime? @db.Timestamptz(3)
+
+  @@index([shop])
+}
+
+model Shop {
+  domain         String    @id
+  plan           Plan      @default(NONE)
+  installedAt    DateTime  @default(now()) @db.Timestamptz(3)
+  uninstalledAt  DateTime? @db.Timestamptz(3)
+  cartTransformId String?
+
+  rules    PricingRule[]
+  bundles  Bundle[]
+  jobs     SyncJob[]
+  audit    AuditLog[]
+}
+
+enum Plan {
+  NONE
+  STARTER
+  GROWTH
+}
+
+enum RuleStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+}
+
+enum Eligibility {
+  B2B_ONLY
+  TAGGED_CUSTOMERS
+  EVERYONE
+}
+
+model PricingRule {
+  id                String      @id @default(uuid()) @db.Uuid
+  shopDomain        String
+  title             String
+  status            RuleStatus  @default(DRAFT)
+  eligibility       Eligibility @default(B2B_ONLY)
+  shopifyDiscountId String?     @unique
+  version           Int         @default(1)
+  createdAt         DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime    @updatedAt @db.Timestamptz(3)
+  deletedAt         DateTime?   @db.Timestamptz(3)
+
+  shop    Shop               @relation(fields: [shopDomain], references: [domain], onDelete: Cascade)
+  tiers   PriceTier[]
+  targets RuleTarget[]
+  tags    RuleCustomerTag[]
+
+  @@index([shopDomain, deletedAt])
+}
+
+model PriceTier {
+  id          String      @id @default(uuid()) @db.Uuid
+  ruleId      String      @db.Uuid
+  minQuantity Int
+  percentOff  Decimal     @db.Decimal(5, 2)
+
+  rule PricingRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@unique([ruleId, minQuantity])
+}
+
+enum TargetKind {
+  PRODUCT
+  COLLECTION
+}
+
+model RuleTarget {
+  id     String      @id @default(uuid()) @db.Uuid
+  ruleId String      @db.Uuid
+  kind   TargetKind
+  gid    String
+  label  String
+
+  rule PricingRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@unique([ruleId, gid])
+}
+
+model RuleCustomerTag {
+  ruleId String @db.Uuid
+  tag    String
+
+  rule PricingRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@id([ruleId, tag])
+}
+
+enum BundleStatus {
+  DRAFT
+  ACTIVE
+  BROKEN
+}
+
+model Bundle {
+  id              String       @id @default(uuid()) @db.Uuid
+  shopDomain      String
+  title           String
+  parentVariantId String
+  percentOff      Decimal      @default(0) @db.Decimal(5, 2)
+  status          BundleStatus @default(DRAFT)
+  version         Int          @default(1)
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
+  deletedAt       DateTime?    @db.Timestamptz(3)
+
+  shop       Shop              @relation(fields: [shopDomain], references: [domain], onDelete: Cascade)
+  components BundleComponent[]
+
+  @@unique([shopDomain, parentVariantId])
+  @@index([shopDomain, deletedAt])
+}
+
+model BundleComponent {
+  id        String @id @default(uuid()) @db.Uuid
+  bundleId  String @db.Uuid
+  variantId String
+  label     String
+  quantity  Int
+
+  bundle Bundle @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+
+  @@unique([bundleId, variantId])
+  @@index([variantId])
+}
+
+enum JobKind {
+  RULE_SYNC
+  BUNDLE_SYNC
+  CART_TRANSFORM_ENSURE
+  VARIANT_DELETED
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  DONE
+  DEAD
+}
+
+// Outbox: written in the same transaction as the change, drained by the worker.
+model SyncJob {
+  id          String    @id @default(uuid()) @db.Uuid
+  shopDomain  String
+  kind        JobKind
+  aggregateId String
+  dedupeKey   String    @unique
+  status      JobStatus @default(PENDING)
+  attempts    Int       @default(0)
+  runAfter    DateTime  @default(now()) @db.Timestamptz(3)
+  lockedUntil DateTime? @db.Timestamptz(3)
+  lastError   String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  finishedAt  DateTime? @db.Timestamptz(3)
+
+  shop Shop @relation(fields: [shopDomain], references: [domain], onDelete: Cascade)
+
+  @@index([status, runAfter])
+}
+
+// Inbox: one row per Shopify webhook delivery id, so retries apply once.
+model WebhookEvent {
+  eventId    String   @id
+  shopDomain String
+  topic      String
+  receivedAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  shopDomain String
+  actor      String
+  action     String
+  entity     String
+  entityId   String
+  detail     Json?
+  at         DateTime @default(now()) @db.Timestamptz(3)
+
+  shop Shop @relation(fields: [shopDomain], references: [domain], onDelete: Cascade)
+
+  @@index([shopDomain, at])
 }
