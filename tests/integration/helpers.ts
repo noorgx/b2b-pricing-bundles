@@ -24,7 +24,7 @@ export async function sim(path: string, body: unknown = {}) {
 
 export async function resetAll(plan: "NONE" | "STARTER" | "GROWTH" = "GROWTH") {
   await db.$executeRawUnsafe(
-    `TRUNCATE "AuditLog", "SyncJob", "WebhookEvent", "BundleComponent", "Bundle", "RuleCustomerTag", "RuleTarget", "PriceTier", "PricingRule", "Shop" CASCADE`,
+    `TRUNCATE "Session", "AuditLog", "SyncJob", "WebhookEvent", "BundleComponent", "Bundle", "RuleCustomerTag", "RuleTarget", "PriceTier", "PricingRule", "Shop" CASCADE`,
   );
   await db.shop.create({ data: { domain: SHOP, plan } });
   await sim("/_sim/reset");

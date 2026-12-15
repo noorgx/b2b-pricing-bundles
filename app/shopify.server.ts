@@ -2,10 +2,15 @@ import "@shopify/shopify-app-react-router/adapters/node";
 import {
   ApiVersion,
   AppDistribution,
+  BillingInterval,
   shopifyApp,
 } from "@shopify/shopify-app-react-router/server";
 import { PrismaSessionStorage } from "@shopify/shopify-app-session-storage-prisma";
 import prisma from "./db.server";
+import { PLANS } from "./server/plans";
+
+export const STARTER_PLAN = PLANS.STARTER.name;
+export const GROWTH_PLAN = PLANS.GROWTH.name;
 
 const shopify = shopifyApp({
   apiKey: process.env.SHOPIFY_API_KEY,
@@ -16,6 +21,16 @@ const shopify = shopifyApp({
   authPathPrefix: "/auth",
   sessionStorage: new PrismaSessionStorage(prisma),
   distribution: AppDistribution.AppStore,
+  billing: {
+    [STARTER_PLAN]: {
+      trialDays: 14,
+      lineItems: [{ amount: PLANS.STARTER.priceUsd, currencyCode: "USD", interval: BillingInterval.Every30Days }],
+    },
+    [GROWTH_PLAN]: {
+      trialDays: 14,
+      lineItems: [{ amount: PLANS.GROWTH.priceUsd, currencyCode: "USD", interval: BillingInterval.Every30Days }],
+    },
+  },
   future: {
     expiringOfflineAccessTokens: true,
   },
@@ -32,3 +47,5 @@ export const unauthenticated = shopify.unauthenticated;
 export const login = shopify.login;
 export const registerWebhooks = shopify.registerWebhooks;
 export const sessionStorage = shopify.sessionStorage;
+/** Test charges unless the app runs in production against real stores. */
+export const BILLING_IS_TEST = process.env.SHOPIFY_BILLING_LIVE !== "1";
