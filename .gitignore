@@ -32,3 +32,4 @@ _template/
 
 # Rust build output
 target/
+artifacts/

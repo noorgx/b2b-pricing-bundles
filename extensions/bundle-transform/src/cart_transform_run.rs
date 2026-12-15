@@ -43,14 +43,14 @@ fn cart_transform_run(
         .bundles
         .iter()
         .map(|b| Bundle {
-            parent_variant_id: b.parent_variant_id.clone(),
-            title: b.title.clone(),
+            parent_variant_id: &b.parent_variant_id,
+            title: &b.title,
             percent_off: b.percent_off,
             components: b
                 .components
                 .iter()
                 .map(|c| Component {
-                    variant_id: c.variant_id.clone(),
+                    variant_id: &c.variant_id,
                     quantity: c.quantity,
                 })
                 .collect(),
@@ -62,13 +62,13 @@ fn cart_transform_run(
         .lines()
         .iter()
         .map(|l| Line {
-            id: l.id().clone(),
+            id: l.id(),
             quantity: *l.quantity(),
             variant_id: match l.merchandise() {
-                Merchandise::ProductVariant(v) => Some(v.id().clone()),
+                Merchandise::ProductVariant(v) => Some(v.id().as_str()),
                 _ => None,
             },
-            bundle_tag: l.bundle_id().and_then(|a| a.value().cloned()),
+            bundle_tag: l.bundle_id().and_then(|a| a.value().map(String::as_str)),
         })
         .collect();
 
@@ -91,15 +91,15 @@ fn to_operation(plan: Plan) -> schema::Operation {
     match plan {
         Plan::Expand { line_id, bundle } => {
             schema::Operation::LineExpand(schema::LineExpandOperation {
-                cart_line_id: line_id,
-                title: Some(bundle.title),
+                cart_line_id: line_id.to_string(),
+                title: Some(bundle.title.to_string()),
                 image: None,
                 price: discount(bundle.percent_off),
                 expanded_cart_items: bundle
                     .components
-                    .into_iter()
+                    .iter()
                     .map(|c| schema::ExpandedItem {
-                        merchandise_id: c.variant_id,
+                        merchandise_id: c.variant_id.to_string(),
                         quantity: c.quantity,
                         price: None,
                         attributes: None,
@@ -107,25 +107,22 @@ fn to_operation(plan: Plan) -> schema::Operation {
                     .collect(),
             })
         }
-        Plan::Merge {
-            parent_variant_id,
-            title,
-            percent_off,
-            lines,
-        } => schema::Operation::LinesMerge(schema::LinesMergeOperation {
-            parent_variant_id,
-            title: Some(title),
-            image: None,
-            attributes: None,
-            price: discount(percent_off),
-            cart_lines: lines
-                .into_iter()
-                .map(|(id, quantity)| schema::CartLineInput {
-                    cart_line_id: id,
-                    quantity,
-                })
-                .collect(),
-        }),
+        Plan::Merge { bundle, lines } => {
+            schema::Operation::LinesMerge(schema::LinesMergeOperation {
+                parent_variant_id: bundle.parent_variant_id.to_string(),
+                title: Some(bundle.title.to_string()),
+                image: None,
+                attributes: None,
+                price: discount(bundle.percent_off),
+                cart_lines: lines
+                    .into_iter()
+                    .map(|(id, quantity)| schema::CartLineInput {
+                        cart_line_id: id.to_string(),
+                        quantity,
+                    })
+                    .collect(),
+            })
+        }
     }
 }
 

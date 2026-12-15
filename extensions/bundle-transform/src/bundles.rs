@@ -1,43 +1,53 @@
 //! Bundle expand and merge planning with no Shopify types.
+//!
+//! Everything borrows from the function input: no string copies. Shopify ids share a
+//! long prefix (`gid://shopify/ProductVariant/`), so ids are compared from the end,
+//! where they differ. Measured with function-runner on a 200-line cart (artifacts/function-runs).
+
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Component {
-    pub variant_id: String,
+pub struct Component<'a> {
+    pub variant_id: &'a str,
     pub quantity: i32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Bundle {
-    pub parent_variant_id: String,
-    pub title: String,
+pub struct Bundle<'a> {
+    pub parent_variant_id: &'a str,
+    pub title: &'a str,
     pub percent_off: f64,
-    pub components: Vec<Component>,
+    pub components: Vec<Component<'a>>,
 }
 
 #[derive(Debug, Clone)]
-pub struct Line {
-    pub id: String,
+pub struct Line<'a> {
+    pub id: &'a str,
     pub quantity: i32,
-    pub variant_id: Option<String>,
+    pub variant_id: Option<&'a str>,
     /// Set by the storefront "build a bundle" block: the parent variant id this line belongs to.
-    pub bundle_tag: Option<String>,
+    pub bundle_tag: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Plan {
+pub enum Plan<'p, 'a> {
     Expand {
-        line_id: String,
-        bundle: Bundle,
+        line_id: &'a str,
+        bundle: &'p Bundle<'a>,
     },
     Merge {
-        parent_variant_id: String,
-        title: String,
-        percent_off: f64,
-        lines: Vec<(String, i32)>,
+        bundle: &'p Bundle<'a>,
+        lines: Vec<(&'a str, i32)>,
     },
 }
 
 const MAX_COMPONENT_QUANTITY: i32 = 2000;
+
+/// Equality that checks the length, then the bytes from the end.
+#[inline]
+pub fn same_id(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().rev().eq(b.bytes().rev())
+}
 
 fn valid(bundle: &Bundle) -> bool {
     !bundle.components.is_empty()
@@ -48,67 +58,89 @@ fn valid(bundle: &Bundle) -> bool {
             .all(|c| c.quantity >= 1 && c.quantity <= MAX_COMPONENT_QUANTITY)
 }
 
-pub fn plan(bundles: &[Bundle], lines: &[Line]) -> Vec<Plan> {
-    let bundles: Vec<&Bundle> = bundles.iter().filter(|b| valid(b)).collect();
-    let mut plans = Vec::new();
+pub fn plan<'p, 'a>(bundles: &'p [Bundle<'a>], lines: &[Line<'a>]) -> Vec<Plan<'p, 'a>> {
+    let by_parent: HashMap<&str, &'p Bundle<'a>> = bundles
+        .iter()
+        .filter(|b| valid(b))
+        .map(|b| (b.parent_variant_id, b))
+        .collect();
 
-    // 1. A bundle parent in the cart is expanded into its components.
+    let mut plans = Vec::new();
+    // Groups of tagged lines in cart order: (bundle, lines)
+    let mut groups: Vec<(&'p Bundle<'a>, Vec<&Line<'a>>)> = Vec::new();
+    let mut group_of: HashMap<&str, usize> = HashMap::new();
+
     for line in lines {
-        let Some(variant) = &line.variant_id else {
+        let Some(variant) = line.variant_id else {
             continue;
         };
-        if let Some(b) = bundles.iter().find(|b| &b.parent_variant_id == variant) {
+        // 1. A bundle parent in the cart is expanded into its components.
+        if let Some(bundle) = by_parent.get(variant) {
             plans.push(Plan::Expand {
-                line_id: line.id.clone(),
-                bundle: (*b).clone(),
+                line_id: line.id,
+                bundle,
             });
+            continue;
         }
+        let Some(tag) = line.bundle_tag else {
+            continue;
+        };
+        let Some(bundle) = by_parent.get(tag) else {
+            continue;
+        };
+        let index = *group_of.entry(tag).or_insert_with(|| {
+            groups.push((bundle, Vec::new()));
+            groups.len() - 1
+        });
+        groups[index].1.push(line);
     }
 
-    // 2. Component lines tagged for a bundle are merged, as many complete bundles as fit.
-    for b in &bundles {
-        let tagged: Vec<&Line> = lines
+    // 2. Tagged component lines are merged, as many complete bundles as fit.
+    for (bundle, group) in groups {
+        // Which component each line is, found once per line.
+        let slots: Vec<Option<usize>> = group
             .iter()
-            .filter(|l| l.bundle_tag.as_deref() == Some(b.parent_variant_id.as_str()))
+            .map(|l| {
+                let v = l.variant_id?;
+                bundle
+                    .components
+                    .iter()
+                    .position(|c| same_id(c.variant_id, v))
+            })
             .collect();
-        if tagged.is_empty() {
-            continue;
+        let mut available = vec![0i32; bundle.components.len()];
+        for (line, slot) in group.iter().zip(&slots) {
+            if let Some(i) = slot {
+                available[*i] += line.quantity;
+            }
         }
-        let available = |variant: &str| -> i32 {
-            tagged
-                .iter()
-                .filter(|l| l.variant_id.as_deref() == Some(variant))
-                .map(|l| l.quantity)
-                .sum()
-        };
-        let complete = b
+        let complete = bundle
             .components
             .iter()
-            .map(|c| available(&c.variant_id) / c.quantity)
+            .zip(&available)
+            .map(|(c, have)| have / c.quantity)
             .min()
             .unwrap_or(0);
         if complete < 1 {
             continue;
         }
+        let mut needed: Vec<i32> = bundle
+            .components
+            .iter()
+            .map(|c| c.quantity * complete)
+            .collect();
         let mut merge_lines = Vec::new();
-        for c in &b.components {
-            let mut needed = c.quantity * complete;
-            for l in tagged
-                .iter()
-                .filter(|l| l.variant_id.as_deref() == Some(c.variant_id.as_str()))
-            {
-                if needed == 0 {
-                    break;
-                }
-                let take = needed.min(l.quantity);
-                merge_lines.push((l.id.clone(), take));
-                needed -= take;
+        for (line, slot) in group.iter().zip(&slots) {
+            let Some(i) = slot else { continue };
+            if needed[*i] == 0 {
+                continue;
             }
+            let take = needed[*i].min(line.quantity);
+            merge_lines.push((line.id, take));
+            needed[*i] -= take;
         }
         plans.push(Plan::Merge {
-            parent_variant_id: b.parent_variant_id.clone(),
-            title: b.title.clone(),
-            percent_off: b.percent_off,
+            bundle,
             lines: merge_lines,
         });
     }
@@ -119,57 +151,61 @@ pub fn plan(bundles: &[Bundle], lines: &[Line]) -> Vec<Plan> {
 mod tests {
     use super::*;
 
-    fn kit() -> Bundle {
+    fn kit() -> Bundle<'static> {
         Bundle {
-            parent_variant_id: "P".into(),
-            title: "Starter kit".into(),
+            parent_variant_id: "P",
+            title: "Starter kit",
             percent_off: 10.0,
             components: vec![
                 Component {
-                    variant_id: "A".into(),
+                    variant_id: "A",
                     quantity: 2,
                 },
                 Component {
-                    variant_id: "B".into(),
+                    variant_id: "B",
                     quantity: 1,
                 },
             ],
         }
     }
 
-    fn line(id: &str, qty: i32, variant: &str, tag: Option<&str>) -> Line {
+    fn line(
+        id: &'static str,
+        qty: i32,
+        variant: &'static str,
+        tag: Option<&'static str>,
+    ) -> Line<'static> {
         Line {
-            id: id.into(),
+            id,
             quantity: qty,
-            variant_id: Some(variant.into()),
-            bundle_tag: tag.map(Into::into),
+            variant_id: Some(variant),
+            bundle_tag: tag,
         }
     }
 
     #[test]
     fn parent_line_is_expanded() {
-        let plans = plan(&[kit()], &[line("L1", 3, "P", None)]);
+        let bundles = [kit()];
+        let plans = plan(&bundles, &[line("L1", 3, "P", None)]);
         assert_eq!(
             plans,
             vec![Plan::Expand {
-                line_id: "L1".into(),
-                bundle: kit()
+                line_id: "L1",
+                bundle: &bundles[0]
             }]
         );
     }
 
     #[test]
     fn tagged_components_merge_into_complete_bundles() {
+        let bundles = [kit()];
         let lines = [line("L1", 5, "A", Some("P")), line("L2", 2, "B", Some("P"))];
-        let plans = plan(&[kit()], &lines);
         // 5 A / 2 per bundle = 2 bundles; 2 B / 1 = 2 bundles -> 2 bundles, 1 A left over
         assert_eq!(
-            plans,
+            plan(&bundles, &lines),
             vec![Plan::Merge {
-                parent_variant_id: "P".into(),
-                title: "Starter kit".into(),
-                percent_off: 10.0,
-                lines: vec![("L1".into(), 4), ("L2".into(), 2)],
+                bundle: &bundles[0],
+                lines: vec![("L1", 4), ("L2", 2)]
             }]
         );
     }
@@ -188,19 +224,14 @@ mod tests {
 
     #[test]
     fn split_lines_of_one_component_are_combined() {
+        let bundles = [kit()];
         let lines = [
             line("L1", 1, "A", Some("P")),
             line("L3", 1, "A", Some("P")),
             line("L2", 1, "B", Some("P")),
         ];
-        let plans = plan(&[kit()], &lines);
-        match &plans[0] {
-            Plan::Merge { lines, .. } => {
-                assert_eq!(
-                    lines,
-                    &vec![("L1".into(), 1), ("L3".into(), 1), ("L2".into(), 1)]
-                )
-            }
+        match &plan(&bundles, &lines)[0] {
+            Plan::Merge { lines, .. } => assert_eq!(lines, &vec![("L1", 1), ("L3", 1), ("L2", 1)]),
             other => panic!("{other:?}"),
         }
     }
@@ -210,9 +241,25 @@ mod tests {
         let mut bad = kit();
         bad.components[0].quantity = 0;
         let mut pricey = kit();
-        pricey.parent_variant_id = "Q".into();
+        pricey.parent_variant_id = "Q";
         pricey.percent_off = 120.0;
         let lines = [line("L1", 1, "P", None), line("L2", 1, "Q", None)];
         assert!(plan(&[bad, pricey], &lines).is_empty());
+    }
+
+    #[test]
+    fn same_id_compares_from_the_end() {
+        assert!(same_id(
+            "gid://shopify/ProductVariant/12",
+            "gid://shopify/ProductVariant/12"
+        ));
+        assert!(!same_id(
+            "gid://shopify/ProductVariant/12",
+            "gid://shopify/ProductVariant/13"
+        ));
+        assert!(!same_id(
+            "gid://shopify/ProductVariant/1",
+            "gid://shopify/ProductVariant/12"
+        ));
     }
 }
