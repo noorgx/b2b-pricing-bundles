@@ -19,6 +19,10 @@ const API_SECRET = process.env.SHOPIFY_API_SECRET ?? "sim_api_secret_local_only"
 const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
 const HTTP_PORT = Number(process.env.PORT ?? 4400);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT ?? 0);
+const API_KEY = process.env.SHOPIFY_API_KEY ?? "sim_api_key_local_only";
+const SCOPES = process.env.SCOPES ?? "read_products,write_discounts,write_cart_transforms";
+const SHOP_HANDLE = SHOP.replace(".myshopify.com", "");
+const HOST_PARAM = Buffer.from(`admin.shopify.com/store/${SHOP_HANDLE}`).toString("base64").replace(/=+$/, "");
 const FUNCTION_HANDLES = { discount: ["tier-discount"], cartTransform: ["bundle-transform"] };
 
 const schemaPath = new URL(`../contracts/shopify/admin-${VERSION}.graphql`, import.meta.url);
@@ -377,6 +381,37 @@ function takeFromBucket(points) {
   return true;
 }
 
+// ---------- admin frame emulation ----------
+// What the Shopify admin does for an embedded app: sign session tokens (HS256 with the
+// app secret), open the app with id_token, exchange tokens, return from billing.
+const b64url = (v) => Buffer.from(typeof v === "string" ? v : JSON.stringify(v)).toString("base64url");
+function sessionToken(userId = 1) {
+  const t = Math.floor(Date.now() / 1000);
+  const header = b64url({ alg: "HS256", typ: "JWT" });
+  const body = b64url({
+    iss: `https://${SHOP}/admin`,
+    dest: `https://${SHOP}`,
+    aud: API_KEY,
+    sub: String(userId),
+    exp: t + 60,
+    nbf: t - 5,
+    iat: t,
+    jti: randomUUID(),
+    sid: randomUUID(),
+  });
+  const sig = createHmac("sha256", API_SECRET).update(`${header}.${body}`).digest("base64url");
+  return `${header}.${body}.${sig}`;
+}
+
+function appUrl(path = "/app") {
+  const u = new URL(path, APP_URL);
+  u.searchParams.set("embedded", "1");
+  u.searchParams.set("shop", SHOP);
+  u.searchParams.set("host", HOST_PARAM);
+  u.searchParams.set("id_token", sessionToken());
+  return u.toString();
+}
+
 // ---------- http ----------
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -398,7 +433,7 @@ async function deliverWebhook(topic, payload) {
   const path = `/webhooks/${topic}`;
   const eventId = randomUUID();
   const webhookId = randomUUID();
-  const res = await fetch(`${APP_URL}${path}`, {
+  const res = await fetch(`${process.env.APP_INTERNAL_URL ?? APP_URL}${path}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -459,15 +494,46 @@ async function handle(req, res) {
     return json(res, 200, result, { "x-shopify-api-version": gql[1] });
   }
 
-  // Merchant approves the charge, Shopify sends them back to the app.
+  // Token exchange: the app trades a session token for an offline access token.
+  if (url.pathname === "/admin/oauth/access_token" && req.method === "POST") {
+    const raw = await readBody(req);
+    const body = req.headers["content-type"]?.includes("json") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
+    if (body.client_id !== API_KEY || body.client_secret !== API_SECRET) return json(res, 400, { error: "invalid_client" });
+    const [h, p, sig] = String(body.subject_token ?? body.refresh_token ?? "").split(".");
+    if (body.subject_token && createHmac("sha256", API_SECRET).update(`${h}.${p}`).digest("base64url") !== sig) {
+      return json(res, 400, { error: "invalid_subject_token" });
+    }
+    return json(res, 200, {
+      access_token: ACCESS_TOKEN,
+      scope: SCOPES,
+      expires_in: 3600,
+      refresh_token: sessionToken(),
+      refresh_token_expires_in: 30 * 86400,
+    });
+  }
+
+  // Opens the app the way the admin iframe does (signed id_token in the URL).
+  if (url.pathname === "/_sim/admin/open") {
+    res.writeHead(302, { location: appUrl(url.searchParams.get("path") ?? "/app") });
+    return res.end();
+  }
+  // App Bridge's idToken(): a fresh session token for the app's fetch requests.
+  if (url.pathname === "/_sim/session-token") {
+    res.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*" });
+    return res.end(sessionToken());
+  }
+
+  // Merchant approves the charge, Shopify sends them back into the app.
   if (url.pathname === "/_sim/billing/confirm") {
     const s = state.subscriptions.find((x) => x.id === url.searchParams.get("id"));
     if (!s) return json(res, 404, { error: "unknown subscription" });
     s.status = "ACTIVE";
     s.currentPeriodEnd = new Date(Date.now() + 30 * 864e5).toISOString();
-    const back = new URL(s.returnUrl);
-    back.searchParams.set("charge_id", s.id.split("/").pop());
-    res.writeHead(302, { location: back.toString() });
+    // The real returnUrl is the app inside admin.shopify.com; here the app is opened directly.
+    res.writeHead(302, { location: appUrl("/app") });
+    await deliverWebhook("app_subscriptions/update", {
+      app_subscription: { admin_graphql_api_id: s.id, name: s.name, status: "ACTIVE", admin_graphql_api_shop_id: "gid://shopify/Shop/1" },
+    }).catch(() => undefined);
     return res.end();
   }
 
