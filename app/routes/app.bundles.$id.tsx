@@ -44,7 +44,15 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       await service.remove(shop, actor, params.id!);
       return redirect("/app/bundles");
     }
-    const { parentLabel: _label, version, ...input } = formJson<Payload>(form);
+    const payload = formJson<Payload>(form);
+    const input = {
+      title: payload.title,
+      parentVariantId: payload.parentVariantId,
+      percentOff: payload.percentOff,
+      components: payload.components,
+      status: payload.status,
+    };
+    const version = payload.version;
     const existing = params.id === "new" ? undefined : { id: params.id!, version: version ?? 0 };
     const saved = await service.save(shop, actor, input, existing);
     return redirect(`/app/bundles/${saved.id}?saved=1`);
