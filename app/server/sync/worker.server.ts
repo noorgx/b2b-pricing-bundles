@@ -27,12 +27,14 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
       UPDATE "SyncJob" SET status = 'RUNNING', "lockedUntil" = now() + make_interval(secs => ${LOCK_SECONDS}),
              attempts = attempts + 1
       WHERE id IN (
-        SELECT id FROM "SyncJob"
-        WHERE (status = 'PENDING' AND "runAfter" <= now())
-           OR (status = 'RUNNING' AND "lockedUntil" < now())
-        ORDER BY "runAfter"
+        SELECT j.id FROM "SyncJob" j
+        JOIN "Shop" s ON s.domain = j."shopDomain"
+        WHERE ((j.status = 'PENDING' AND j."runAfter" <= now())
+            OR (j.status = 'RUNNING' AND j."lockedUntil" < now()))
+          AND (s."syncPausedUntil" IS NULL OR s."syncPausedUntil" <= now())
+        ORDER BY j."runAfter"
         LIMIT ${limit}
-        FOR UPDATE SKIP LOCKED
+        FOR UPDATE OF j SKIP LOCKED
       )
       RETURNING *`;
   }
@@ -163,6 +165,10 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
         // Small jitter so the waiting jobs do not all hit the refilled bucket at the same instant
         const until = new Date(Date.now() + (err.retryAfterMs ?? 1000) + Math.floor(Math.random() * 250));
         await release([job.id], until);
+        // Pause the whole shop: no worker claims its jobs until the bucket has refilled.
+        await db.$executeRaw`
+          UPDATE "Shop" SET "syncPausedUntil" = GREATEST(COALESCE("syncPausedUntil", ${until}), ${until})
+          WHERE domain = ${job.shopDomain}`;
         metrics.jobs.inc({ kind: job.kind, outcome: "throttled" });
         log.info("job.throttled", { jobId: job.id, kind: job.kind, shop: job.shopDomain, until: until.toISOString() });
         return { kind: "throttled", until };

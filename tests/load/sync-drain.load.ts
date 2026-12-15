@@ -17,7 +17,11 @@ async function run(label: string, faultRate: number) {
   await db.$executeRawUnsafe(
     `TRUNCATE "AuditLog", "SyncJob", "WebhookEvent", "BundleComponent", "Bundle", "RuleCustomerTag", "RuleTarget", "PriceTier", "PricingRule" CASCADE`,
   );
-  await db.shop.upsert({ where: { domain: SHOP }, create: { domain: SHOP, plan: "GROWTH" }, update: { plan: "GROWTH" } });
+  await db.shop.upsert({
+    where: { domain: SHOP },
+    create: { domain: SHOP, plan: "GROWTH" },
+    update: { plan: "GROWTH", syncPausedUntil: null },
+  });
   await fetch(`${SIM}/_sim/reset`, { method: "POST" });
   await fetch(`${SIM}/_sim/faults`, { method: "POST", body: JSON.stringify({ rate: faultRate, mode: "502" }) });
 

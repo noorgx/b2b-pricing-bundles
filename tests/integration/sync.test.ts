@@ -212,6 +212,7 @@ describe("outbox and worker reliability", () => {
     expect(job.attempts).toBe(0); // throttling does not use up attempts
     expect(job.runAfter.getTime()).toBeGreaterThan(Date.now());
     await sim("/_sim/bucket", { available: 1000, restoreRate: 50 });
+    await db.shop.update({ where: { domain: SHOP }, data: { syncPausedUntil: null } });
     await drain();
     expect((await db.syncJob.findFirstOrThrow()).status).toBe("DONE");
   });
@@ -254,6 +255,11 @@ describe("outbox and worker reliability", () => {
     const jobs = await db.syncJob.findMany();
     expect(jobs.every((j) => j.status === "PENDING" && j.attempts === 0)).toBe(true);
     expect((await simState()).requests).toBe(1); // only the first job reached Shopify
+    // The shop is paused: even due jobs are not claimed again until the refill time
+    await db.syncJob.updateMany({ data: { runAfter: new Date() } });
+    expect(await worker.tick(10)).toBe(0);
+    expect((await db.shop.findUniqueOrThrow({ where: { domain: SHOP } })).syncPausedUntil!.getTime()).toBeGreaterThan(Date.now());
+    await db.shop.update({ where: { domain: SHOP }, data: { syncPausedUntil: null } });
     await sim("/_sim/bucket", { available: 1000, restoreRate: 50 });
     await drain();
     expect(await db.syncJob.count({ where: { status: "DONE" } })).toBe(5);

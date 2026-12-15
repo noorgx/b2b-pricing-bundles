@@ -36,6 +36,8 @@ model Shop {
   installedAt    DateTime  @default(now()) @db.Timestamptz(3)
   uninstalledAt  DateTime? @db.Timestamptz(3)
   cartTransformId String?
+  /// Set when Shopify throttles the shop; workers skip its jobs until then.
+  syncPausedUntil DateTime? @db.Timestamptz(3)
 
   rules    PricingRule[]
   bundles  Bundle[]
