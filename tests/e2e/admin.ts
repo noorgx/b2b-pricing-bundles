@@ -1,6 +1,7 @@
 // Plays the Shopify admin around the embedded app, the parts App Bridge does:
 // a fresh session token on every same-origin fetch, and following the
 // reauthorize header (billing approval, re-auth) with a top-level redirect.
+import { execFileSync } from "node:child_process";
 import { expect, type Page } from "@playwright/test";
 
 export const SIM = process.env.SIM_URL ?? "http://localhost:4400";
@@ -26,7 +27,16 @@ export async function openAdmin(page: Page, path = "/app") {
   await page.goto(`${SIM}/_sim/admin/open?path=${encodeURIComponent(path)}`);
 }
 
+/** Fresh install: empty app database (sessions included) and a reset simulated shop. */
 export async function resetShop() {
+  const sql =
+    'TRUNCATE "Session", "AuditLog", "SyncJob", "WebhookEvent", "BundleComponent", "Bundle", ' +
+    '"RuleCustomerTag", "RuleTarget", "PriceTier", "PricingRule", "Shop" CASCADE';
+  // No shell: the SQL goes in on stdin, so quoting works the same on Windows and Linux.
+  execFileSync("docker", ["compose", "exec", "-T", "db", "psql", "-v", "ON_ERROR_STOP=1", "-U", "app", "-d", "pricing"], {
+    input: `${sql};`,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
   await fetch(`${SIM}/_sim/reset`, { method: "POST" });
 }
 

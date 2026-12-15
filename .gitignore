@@ -33,3 +33,6 @@ _template/
 # Rust build output
 target/
 artifacts/
+
+# Playwright output
+test-results/

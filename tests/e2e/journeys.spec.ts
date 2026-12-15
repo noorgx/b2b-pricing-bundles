@@ -12,7 +12,7 @@ test.beforeAll(async () => {
 test("a new shop picks a plan through Shopify billing", async ({ page }) => {
   await openAdmin(page, "/app");
   await expect(page).toHaveURL(/\/app\/plan/);
-  await expect(page.getByText("Choose a plan to start")).toBeVisible();
+  await expect(page.getByText("Choose a plan to start").first()).toBeVisible();
   await page.getByRole("button", { name: "Start Growth trial" }).click();
   // Shopify's approval page sends the merchant back into the app
   await expect(page.getByRole("heading", { name: "B2B pricing and bundles" })).toBeVisible({ timeout: 20_000 });
@@ -27,7 +27,7 @@ test("a pricing rule becomes a Shopify discount with the function configuration"
   await page.getByRole("button", { name: "Add Coffee" }).click();
   await page.getByLabel("Status", { exact: true }).selectOption("ACTIVE");
   await page.getByRole("button", { name: "Save" }).first().click();
-  await expect(page.getByText("The change is queued")).toBeVisible();
+  await expect(page.getByText("The change is queued").first()).toBeVisible();
 
   await waitForSync((s) => s.discounts.length === 1 && s.discounts[0].status === "ACTIVE");
   const state = await simState();
@@ -48,8 +48,8 @@ test("a pricing rule becomes a Shopify discount with the function configuration"
 test("validation errors show on the field, nothing is saved", async ({ page }) => {
   await openAdmin(page, "/app/rules/new");
   await page.getByRole("button", { name: "Save" }).first().click();
-  await expect(page.getByText("Validation failed")).toBeVisible();
-  await expect(page.getByText("Title is required")).toBeVisible();
+  await expect(page.getByText("Validation failed").first()).toBeVisible();
+  await expect(page.getByText("Title is required").first()).toBeVisible();
 });
 
 test("two staff editing the same rule: the second save gets a conflict, not a silent overwrite", async ({ browser }) => {
@@ -57,17 +57,18 @@ test("two staff editing the same rule: the second save gets a conflict, not a si
   const b = await browser.newPage();
   await openAdmin(a, "/app/rules");
   await a.getByRole("link", { name: "Wholesale cafes" }).click();
+  await a.waitForURL(/\/app\/rules\/[0-9a-f-]{36}/);
   const url = new URL(a.url());
   await openAdmin(b, url.pathname);
   await expect(b.getByLabel("Title", { exact: true })).toHaveValue("Wholesale cafes");
 
   await a.getByLabel("Title", { exact: true }).fill("Wholesale cafes EU");
   await a.getByRole("button", { name: "Save" }).first().click();
-  await expect(a.getByText("The change is queued")).toBeVisible();
+  await expect(a.getByText("The change is queued").first()).toBeVisible();
 
   await b.getByLabel("Title", { exact: true }).fill("Wholesale cafes US");
   await b.getByRole("button", { name: "Save" }).first().click();
-  await expect(b.getByText("Edit conflict")).toBeVisible();
+  await expect(b.getByText("Edit conflict").first()).toBeVisible();
 });
 
 test("a bundle reaches the cart transform and breaks safely when a product is deleted", async ({ page }) => {
@@ -81,7 +82,7 @@ test("a bundle reaches the cart transform and breaks safely when a product is de
   await page.getByRole("button", { name: /^Add House Espresso Blend - 250 g/ }).click();
   await page.getByLabel("Status", { exact: true }).selectOption("ACTIVE");
   await page.getByRole("button", { name: "Save" }).first().click();
-  await expect(page.getByText("Active bundles reach the cart transform")).toBeVisible();
+  await expect(page.getByText("Active bundles reach the cart transform").first()).toBeVisible();
 
   await waitForSync((s) => s.cartTransforms.length === 1 && s.metafields.some((m: { ownerId: string; value: string }) => m.ownerId === s.cartTransforms[0].id && m.value.includes("Espresso Starter Kit")));
 
@@ -94,12 +95,12 @@ test("a bundle reaches the cart transform and breaks safely when a product is de
     return JSON.parse(mf.value).bundles.length === 0;
   });
   await openAdmin(page, "/app");
-  await expect(page.getByText("1 bundle stopped working")).toBeVisible();
+  await expect(page.getByText("1 bundle stopped working").first()).toBeVisible();
 });
 
 test("sync status lists every change with its outcome", async ({ page }) => {
   await openAdmin(page, "/app/sync");
   await expect(page.getByRole("heading", { name: "Sync status" })).toBeVisible();
   await expect(page.getByText("Wholesale cafes EU").first()).toBeVisible();
-  await expect(page.getByText("Deleted product check")).toBeVisible();
+  await expect(page.getByText("Deleted product check").first()).toBeVisible();
 });
