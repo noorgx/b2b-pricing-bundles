@@ -1,0 +1,113 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  functions:
+    name: Rust functions (tests, wasm, function-runner limits)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Toolchain image (wasm target, function-runner, trampoline)
+        run: docker build -t b2b-rust -f docker/rust.Dockerfile docker
+      - name: fmt, clippy, tests, release wasm
+        run: |
+          for f in tier-discount bundle-transform; do
+            docker run --rm -v "$PWD:/repo" -w /repo/extensions/$f b2b-rust sh -c \
+              'cargo fmt --check && cargo clippy --all-targets -q -- -D warnings && cargo test -q && cargo build -q --target=wasm32-unknown-unknown --release'
+          done
+      - name: Replay fixtures in function-runner (11M instruction limit, 256 KiB wasm)
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo b2b-rust sh scripts/function-runs.sh
+          node scripts/check-function-runs.mjs
+      - uses: actions/upload-artifact@v5
+        with:
+          name: function-runs
+          path: artifacts/function-runs
+
+  app:
+    name: App (lint, types, unit, contract, integration)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app_local_only
+          POSTGRES_DB: pricing_test
+        ports: ["55440:5432"]
+        options: --health-cmd "pg_isready -U app" --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npx vitest run
+      - run: npm run build
+
+  e2e:
+    name: End to end on the compose stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [app]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: docker compose up -d --build --wait
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color app worker sim | tail -300
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: playwright-report
+          path: artifacts/playwright-report
+
+  security:
+    name: Dependency and image scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t b2b-app .
+      - uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: b2b-app
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+  terraform:
+    name: Terraform validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.14.0
+      - run: terraform fmt -check -recursive
+        working-directory: deploy/terraform
+      - run: terraform init -backend=false && terraform validate
+        working-directory: deploy/terraform
