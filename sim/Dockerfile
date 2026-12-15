@@ -8,7 +8,7 @@ RUN mkdir /sim-tls && openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
 RUN npm init -y >/dev/null && npm install --no-audit --no-fund graphql@16.15.0 >/dev/null
 COPY contracts/shopify ./contracts/shopify
 COPY sim/*.mjs ./sim/
-RUN mkdir -p /certs && chown node /certs
+RUN mkdir -p /certs && chown -R node /certs /sim-tls
 USER node
 EXPOSE 4400 443
 CMD ["node", "sim/server.mjs"]
