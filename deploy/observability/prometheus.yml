@@ -1,0 +1,11 @@
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: b2b-app
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials: metrics_local_only
+    static_configs:
+      - targets: ["app:3000"]
+rule_files: ["/etc/prometheus/alerts.yml"]

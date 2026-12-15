@@ -79,7 +79,9 @@ services:
   prometheus:
     image: prom/prometheus:v3.8.0
     profiles: [observability]
-    volumes: ["./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
     ports: ["127.0.0.1:9095:9090"]
 
   grafana:

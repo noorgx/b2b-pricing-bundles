@@ -1,0 +1,22 @@
+groups:
+  - name: b2b-pricing
+    rules:
+      - alert: SyncJobsDead
+        expr: b2b_sync_queue_depth{status="DEAD"} > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Changes did not reach Shopify after retries"
+      - alert: SyncBacklog
+        # SLO: 99% of changes reach Shopify within 60 s
+        expr: b2b_sync_queue_depth{status="PENDING"} > 200
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "Outbox backlog growing; add workers or check Shopify throttling"
+      - alert: SyncRetryRateHigh
+        expr: sum(rate(b2b_sync_jobs_total{outcome="retry"}[5m])) / clamp_min(sum(rate(b2b_sync_jobs_total[5m])), 1) > 0.2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 20% of sync attempts are retried"

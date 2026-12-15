@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: b2b
+    folder: B2B Pricing
+    options:
+      path: /var/lib/grafana/dashboards
