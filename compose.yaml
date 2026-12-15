@@ -1,5 +1,15 @@
 name: b2b-pricing
 
+x-app-env: &app-env
+  DATABASE_URL: postgresql://app:app_local_only@db:5432/pricing
+  SHOPIFY_API_KEY: sim_api_key_local_only
+  SHOPIFY_API_SECRET: sim_api_secret_local_only
+  SHOPIFY_APP_URL: http://localhost:3000
+  SCOPES: read_products,write_discounts,write_cart_transforms
+  METRICS_TOKEN: metrics_local_only
+  # Trust the simulator's certificate for https://demo-b2b.myshopify.com
+  NODE_EXTRA_CA_CERTS: /certs/sim.crt
+
 services:
   db:
     image: postgres:17-alpine
@@ -14,5 +24,75 @@ services:
       interval: 3s
       retries: 20
 
+  # Stands in for Shopify: Admin API (real 2026-10 schema), token exchange, billing, webhooks.
+  sim:
+    build: { context: ., dockerfile: sim/Dockerfile }
+    environment:
+      PORT: 4400
+      HTTPS_PORT: 443
+      SHOPIFY_API_KEY: sim_api_key_local_only
+      SHOPIFY_API_SECRET: sim_api_secret_local_only
+      APP_URL: http://localhost:3000
+      APP_INTERNAL_URL: http://app:3000
+      SIM_PUBLIC_URL: http://localhost:4400
+    ports: ["127.0.0.1:4400:4400"]
+    volumes: [simcerts:/certs]
+    networks:
+      default:
+        aliases: [demo-b2b.myshopify.com]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4400/health"]
+      interval: 3s
+      retries: 20
+
+  migrate:
+    build: .
+    command: ["npx", "prisma", "migrate", "deploy"]
+    environment: *app-env
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    build: .
+    environment: *app-env
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: [simcerts:/certs:ro]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      sim: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 5s
+      retries: 20
+    stop_grace_period: 20s
+
+  worker:
+    build: .
+    command: ["node", "build/worker.mjs"]
+    environment: *app-env
+    volumes: [simcerts:/certs:ro]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      sim: { condition: service_healthy }
+    stop_grace_period: 30s
+
+  prometheus:
+    image: prom/prometheus:v3.8.0
+    profiles: [observability]
+    volumes: ["./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9095:9090"]
+
+  grafana:
+    image: grafana/grafana:12.3.0
+    profiles: [observability]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3009:3000"]
+
 volumes:
   pgdata:
+  simcerts:

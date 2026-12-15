@@ -1,8 +1,8 @@
 {
-  "name": "app",
+  "name": "b2b-pricing-bundles",
   "private": true,
   "scripts": {
-    "build": "react-router build",
+    "build": "react-router build && npm run build:worker",
     "dev": "shopify app dev",
     "config:link": "shopify app config link",
     "generate": "shopify app generate",
@@ -17,7 +17,11 @@
     "prisma": "prisma",
     "graphql-codegen": "graphql-codegen",
     "vite": "vite",
-    "typecheck": "react-router typegen && tsc --noEmit"
+    "typecheck": "react-router typegen && tsc --noEmit",
+    "build:worker": "esbuild app/worker.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=build/worker.mjs",
+    "test": "vitest run",
+    "test:functions": "docker run --rm -v \"$PWD:/repo\" -w /repo b2b-rust sh scripts/function-runs.sh && node scripts/check-function-runs.mjs",
+    "worker": "node build/worker.mjs"
   },
   "type": "module",
   "engines": {
@@ -51,6 +55,7 @@
     "@typescript-eslint/parser": "^6.21.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
+    "esbuild": "^0.28.2",
     "eslint": "^8.57.1",
     "eslint-import-resolver-typescript": "^4.4.4",
     "eslint-plugin-import": "^2.32.0",
