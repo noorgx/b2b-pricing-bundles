@@ -89,6 +89,26 @@ describe("pricing rules sync to Shopify discounts", () => {
     expect(await db.auditLog.count({ where: { entityId: rule.id } })).toBe(4);
   });
 
+  it("several queued edits of one rule cost one push to Shopify", async () => {
+    let rule = await rules.save(SHOP, "test", { ...wholesale, status: "ACTIVE" });
+    for (let pctOff = 6; pctOff <= 9; pctOff++) {
+      rule = await rules.save(
+        SHOP,
+        "test",
+        { ...wholesale, tiers: [{ minQuantity: 10, percentOff: pctOff }], status: "ACTIVE" },
+        { id: rule.id, version: rule.version },
+      );
+    }
+    await drain();
+    const jobs = await db.syncJob.findMany();
+    expect(jobs).toHaveLength(5);
+    expect(jobs.filter((j) => j.lastError?.startsWith("superseded"))).toHaveLength(4);
+    const state = await simState();
+    expect(JSON.parse(state.metafields.find((m: { key: string; ownerId: string }) => m.key === "function-configuration" && m.ownerId.includes("Discount")).value).tiers).toEqual([
+      { minQuantity: 10, percentOff: 9 },
+    ]);
+  });
+
   it("drafts are not sent to Shopify", async () => {
     await rules.save(SHOP, "test", { ...wholesale, status: "DRAFT" });
     await drain();

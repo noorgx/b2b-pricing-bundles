@@ -40,6 +40,12 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
   }
 
   async function syncRule(job: SyncJob, gateway: AdminGateway) {
+    // The push below sends the rule as it is now, so earlier queued syncs of this rule are covered.
+    const readAt = new Date();
+    await db.syncJob.updateMany({
+      where: { kind: "RULE_SYNC", aggregateId: job.aggregateId, status: "PENDING", createdAt: { lte: readAt }, id: { not: job.id } },
+      data: { status: "DONE", finishedAt: new Date(), lastError: `superseded by ${job.id}` },
+    });
     const rule = await db.pricingRule.findUnique({
       where: { id: job.aggregateId },
       include: { tiers: true, targets: true, tags: true },
@@ -210,14 +216,21 @@ export function createWorker(db: PrismaClient, gatewayFor: GatewayFor) {
       // One shop's jobs run in order; different shops run in parallel.
       const byShop = Map.groupBy(jobs, (j) => j.shopDomain);
       await Promise.all([...byShop.values()].map(async (list) => {
-        // A bundle sync pushes the whole shop config, so one run covers every bundle sync in the batch.
-        const bundleSyncs = list.filter((j) => j.kind === "BUNDLE_SYNC");
-        const keep = bundleSyncs.at(-1);
-        const superseded = bundleSyncs.filter((j) => j !== keep);
-        if (superseded.length) {
-          await db.syncJob.updateMany({
-            where: { id: { in: superseded.map((j) => j.id) } },
-            data: { status: "DONE", finishedAt: new Date(), lockedUntil: null, lastError: `superseded by ${keep!.id}` },
+        // Each job pushes current state: one run per aggregate covers every job for it in the batch
+        // (all bundle syncs of the shop; all syncs of one rule).
+        const lastFor = new Map<string, SyncJob>();
+        for (const j of list) {
+          if (j.kind === "BUNDLE_SYNC" || j.kind === "RULE_SYNC") lastFor.set(`${j.kind}:${j.aggregateId}`, j);
+        }
+        const superseded = list.filter((j) => {
+          const keep = lastFor.get(`${j.kind}:${j.aggregateId}`);
+          return keep !== undefined && keep !== j;
+        });
+        for (const j of superseded) {
+          const keep = lastFor.get(`${j.kind}:${j.aggregateId}`)!;
+          await db.syncJob.update({
+            where: { id: j.id },
+            data: { status: "DONE", finishedAt: new Date(), lockedUntil: null, lastError: `superseded by ${keep.id}` },
           });
         }
         const queue = list.filter((j) => !superseded.includes(j));
